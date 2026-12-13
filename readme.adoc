@@ -8,31 +8,31 @@ Backs up a Docker Compose host with https://restic.net/[restic]. It runs as a sm
 
 == What it does
 
-Every night around 04:00 the Pi (bunpi) pulls a backup from the Docker Compose host (bunhost) and stores it in a local restic repository:
+Every night around 04:00 the Pi pulls a backup from the server running Docker Compose and stores it in a local restic repository:
 
-. Over ssh it asks bunhost to `prepare`. A root script on bunhost finds the one running compose project, stages its whole working directory (git checkout, `.env`, uncommitted files), every bind mount, and every named volume, and takes consistent copies of any SQLite databases with `sqlite3 .backup`. It also records `docker inspect` output, image digests, and the git commit and remote.
-. bunpi rsyncs the staged tree into a mirror. Only changes cross the wire.
+. Over ssh it asks the server to `prepare`. A root script on the server finds the one running compose project, stages its whole working directory (git checkout, `.env`, uncommitted files), every bind mount, and every named volume, and takes consistent copies of any SQLite databases with `sqlite3 .backup`. It also records `docker inspect` output, image digests, and the git commit and remote.
+. The Pi rsyncs the staged tree into a mirror. Only changes cross the wire.
 . restic backs up the mirror, then `forget --prune` applies the retention policy: 7 daily, 4 weekly, 12 monthly, 5 yearly.
 . The result goes to `/var/lib/bunhost-backup/status.json`.
 
 Once a week (Sunday 05:00) `restic check` reads back 10% of the data.
 
-New apps in the compose project are picked up automatically; nothing on bunhost is configured per app.
+New apps in the compose project are picked up automatically; nothing on the server is configured per app.
 
 Security model:
 
-* bunpi pulls. bunhost holds no credential that reaches bunpi or the backups, so a compromised bunhost cannot read, change, or delete them.
-* bunpi's key on bunhost can only run `prepare` and a read-only rsync of the staging dir (a forced command plus `rrsync -ro`). It gets no shell, no docker access, and no write access.
-* On bunpi the rsync runs in its own sandboxed systemd unit (`bunhost-backup-pull.service`) that cannot see the restic repository or password. It checks that the sandbox is enforced before it talks to bunhost and refuses to run otherwise.
+* The Pi pulls. The server holds no credential that reaches the Pi or the backups, so a compromised server cannot read, change, or delete them.
+* The Pi's key on the server can only run `prepare` and a read-only rsync of the staging dir (a forced command plus `rrsync -ro`). It gets no shell, no docker access, and no write access.
+* On the Pi the rsync runs in its own sandboxed systemd unit (`bunhost-backup-pull.service`) that cannot see the restic repository or password. It checks that the sandbox is enforced before it talks to the server and refuses to run otherwise.
 
-`restore` puts a snapshot back on bunhost or a fresh host: the checkout, `.env`, bind-mount data, and volumes at their recorded paths, plus a `compose.override.yml` pinning every image to the digest that ran with that data.
+`restore` puts a snapshot back on the server or a fresh host: the checkout, `.env`, bind-mount data, and volumes at their recorded paths, plus a `compose.override.yml` pinning every image to the digest that ran with that data.
 
 == Host dependencies
 
-bunhost and any restore target need:
+The server and any restore target need:
 
 * Docker Engine with the `docker compose` plugin
-* `sqlite3` (`sudo apt install sqlite3`; the droplet image lacks it)
+* `sqlite3` (`sudo apt install sqlite3`; many cloud images lack it)
 * `rsync`, with `rrsync` at `/usr/bin/rrsync` (Ubuntu 24.04's `rsync` package installs it)
 * `python3` (`rrsync` is a Python script)
 * `git`, `tar`, `sudo`
@@ -40,13 +40,13 @@ bunhost and any restore target need:
 
 `setup.sh` and the restore both check these and print what is missing. Neither installs packages.
 
-bunpi needs systemd, `rsync`, `ssh`, `ssh-keygen`, and `sha256sum`. `install.sh` also needs `curl` when it downloads anything (the release or restic), and `bzip2` when it downloads restic.
+The Pi needs systemd, `rsync`, `ssh`, `ssh-keygen`, and `sha256sum`. `install.sh` also needs `curl` when it downloads anything (the release or restic), and `bzip2` when it downloads restic.
 
 == Installing
 
-Setup goes back and forth between the two hosts once: bunpi makes a key, bunhost trusts it, bunpi pins bunhost's host key.
+Setup goes back and forth between the two hosts once: the Pi makes a key, the server trusts it, the Pi pins the server's host key.
 
-=== 1. Install on bunpi
+=== 1. Install on the Pi
 
 With the release tag you want (here `v1.0.0`) in both places, so the script and the release it installs match:
 
@@ -60,20 +60,20 @@ The installer supports `amd64` and `arm64`. It installs:
 * `/usr/local/bin/bunhost-backup`
 * restic 0.20.0 at `/usr/local/lib/bunhost-backup/restic` (official release, checked against its `SHA256SUMS`; not on `PATH`)
 * `/etc/bunhost-backup/config.toml`, from the example
-* `/etc/bunhost-backup/id_ed25519`, the key bunpi uses to reach bunhost
+* `/etc/bunhost-backup/id_ed25519`, the key the Pi uses to reach the server
 * `/etc/bunhost-backup/restic-password`, a random repository password
 * the systemd units and timers
 
-Re-running it upgrades the binary, restic, and units. It never overwrites the config, key, or password. On the first run it prints bunpi's public key and the next steps, and leaves the timers off.
+Re-running it upgrades the binary, restic, and units. It never overwrites the config, key, or password. On the first run it prints the Pi's public key and the next steps, and leaves the timers off.
 
-=== 2. Set up bunhost
+=== 2. Set up the server
 
-On bunhost, with the public key bunpi printed and the release tag:
+On the server, with the public key the Pi printed and the release tag:
 
 [source,shell]
 ----
 curl -fsSL https://raw.githubusercontent.com/agiannif/bunhost-backup/v1.0.0/deployments/bunhost/setup.sh \
-    | sudo VERSION=v1.0.0 bash -s -- "ssh-ed25519 AAAA... bunpi-bunhost-backup"
+    | sudo VERSION=v1.0.0 bash -s -- "ssh-ed25519 AAAA..."
 ----
 
 It creates the `bunhost-backup` system user, installs the gate and prepare scripts in `/usr/local/sbin`, writes the sudoers rule, and authorizes the key with a forced command. Re-running it updates the scripts and replaces the key.
@@ -85,17 +85,17 @@ To remove it:
 curl -fsSL https://raw.githubusercontent.com/agiannif/bunhost-backup/v1.0.0/deployments/bunhost/uninstall.sh | sudo bash
 ----
 
-=== 3. Pin bunhost's host key on bunpi
+=== 3. Pin the server's host key on the Pi
 
-bunpi connects with `StrictHostKeyChecking=yes`, so bunhost's key must be pinned. On bunpi:
+The Pi connects with `StrictHostKeyChecking=yes`, so the server's key must be pinned. On the Pi:
 
 [source,shell]
 ----
-sudo sh -c 'ssh-keyscan -t ed25519 bunhost.example.com > /etc/bunhost-backup/known_hosts'
+sudo sh -c 'ssh-keyscan -t ed25519 server.example.com > /etc/bunhost-backup/known_hosts'
 sudo ssh-keygen -lf /etc/bunhost-backup/known_hosts
 ----
 
-Compare the fingerprint with the one `setup.sh` printed, or with this on bunhost:
+Compare the fingerprint with the one `setup.sh` printed, or with this on the server:
 
 [source,shell]
 ----
@@ -118,7 +118,7 @@ sudo bunhost-backup status
 
 === 5. Save the restic password
 
-WARNING: The restic password is the only way to read the backups. If bunpi's SD card dies and the password is gone, so are the backups. Put it in your password manager now.
+WARNING: The restic password is the only way to read the backups. If the Pi's SD card dies and the password is gone, so are the backups. Put it in your password manager now.
 
 [source,shell]
 ----
@@ -131,10 +131,10 @@ Builds for arm64 and installs over ssh (the Pi needs passwordless `sudo`):
 
 [source,shell]
 ----
-make deploy HOST=bunpi
+make deploy HOST=raspberrypi.local
 ----
 
-=== Uninstalling from bunpi
+=== Uninstalling from the Pi
 
 [source,shell]
 ----
@@ -155,11 +155,11 @@ curl -fsSL https://raw.githubusercontent.com/agiannif/bunhost-backup/v1.0.0/depl
 [source,toml]
 ----
 [source]
-host = "bunhost.example"        # ssh target, user is "bunhost-backup"
-excludes = ["binds/**/data/asoftfacade/ghost/logs/"]
+host = "server.example.com"     # ssh target, user is "bunhost-backup"
+excludes = ["binds/**/logs/"]
 
 [repository]
-location = "/var/lib/bunhost-backup/repo"   # phase 2: change to the NAS
+location = "/var/lib/bunhost-backup/repo"   # phase 2: point at the off-site copy
 password_file = "/etc/bunhost-backup/restic-password"
 
 [retention]
@@ -196,35 +196,35 @@ last check: ok 2026-12-13T05:02:10Z
 
 A run that was killed (power loss, timeout, out of memory) shows `FAILED` with `error: run did not finish`.
 
-Logs are in `/var/lib/bunhost-backup/logs/`: `run-<timestamp>.log` and `check-<timestamp>.log`, the last 30 of each. The journal gets the same output, but bunpi's `/var/log` is tmpfs and is lost on reboot.
+Logs are in `/var/lib/bunhost-backup/logs/`: `run-<timestamp>.log` and `check-<timestamp>.log`, the last 30 of each. The journal gets the same output, but if the Pi keeps `/var/log` on tmpfs to spare its SD card, the journal is lost on reboot.
 
-A failed night never prunes anything. Prepare hardlinks (`cp -al`) the live tree on bunhost, so a file that disappears mid-copy can occasionally fail a night's prepare; the next night tries again. Look at `status` if it fails twice in a row.
+A failed night never prunes anything. Prepare hardlinks (`cp -al`) the live tree on the server, so a file that disappears mid-copy can occasionally fail a night's prepare; the next night tries again. Look at `status` if it fails twice in a row.
 
 == Restoring
 
-Restore runs by hand on bunpi, as root (to read the repository), using your own ssh agent to reach the target. The backup key is never used for it.
+Restore runs by hand on the Pi, as root (to read the repository), using your own ssh agent to reach the target. The backup key is never used for it.
 
 On a fresh host, first install the host dependencies and create the compose project's parent directory as your user, or restore creates it owned by root:
 
 [source,shell]
 ----
-mkdir -p /home/xa/projects
+mkdir -p /home/me/projects
 ----
 
 Then from your machine:
 
 [source,shell]
 ----
-ssh -A bunpi
+ssh -A raspberrypi.local
 sudo bunhost-backup snapshots
-sudo --preserve-env=SSH_AUTH_SOCK bunhost-backup restore 1a2b3c4d xa@newhost
+sudo --preserve-env=SSH_AUTH_SOCK bunhost-backup restore 1a2b3c4d me@newhost
 ----
 
-The ssh to the target runs as root, so it uses root's `known_hosts` on bunpi. The first time you restore to a host, ssh asks you to accept its host key: compare the fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the target. To get that out of the way before the restore:
+The ssh to the target runs as root, so it uses root's `known_hosts` on the Pi. The first time you restore to a host, ssh asks you to accept its host key: compare the fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the target. To get that out of the way before the restore:
 
 [source,shell]
 ----
-sudo --preserve-env=SSH_AUTH_SOCK ssh xa@newhost true
+sudo --preserve-env=SSH_AUTH_SOCK ssh me@newhost true
 ----
 
 `restore` refuses a snapshot with bind paths under system directories (`/etc`, `/usr`, `/root`, `/var/lib/docker`, and similar), or at or above `/var/lib` or `/home`. It prints the plan (working dir, bind mounts, volumes, image pins) and asks you to type `yes`. Then it sends a payload to `~/bunhost-restore-<snapshot>/` on the target and runs it with `sudo`, which may ask for your password. On the target it:
@@ -240,7 +240,7 @@ Then on the target:
 
 [source,shell]
 ----
-cd /home/xa/projects/web-hosting && docker compose up -d
+cd /home/me/projects/myapp && docker compose up -d
 ----
 
 Compose warns that each restored volume "already exists but was not created by Docker Compose". That is harmless.
@@ -251,15 +251,15 @@ Once the restore is verified, clean up by hand:
 * The `*.pre-restore-*` paths it listed. For a volume, the old contents are in `/var/lib/docker/volumes/<name>/_data.pre-restore-<timestamp>`, inside the volume's own directory, so `docker volume rm` deletes them too. Copy them out first if you need them.
 * `compose.override.yml`, once you want upgrades again. Until then it holds every image at its backed-up version.
 
-To keep backing up from a new host, run `setup.sh` there and pin its host key on bunpi again.
+To keep backing up from a new host, run `setup.sh` there and pin its host key on the Pi again.
 
 === Custom images
 
-Snapshots record image digests, not the images themselves. Docker Official Images (ghost, caddy) stay pullable by digest. Images pushed as `agiannif/*:latest` may not: once `:latest` is overwritten, the old digest can disappear from the registry. If a pinned image no longer pulls, rebuild it from that project's git history at the matching commit, or remove its pin from `compose.override.yml`.
+Snapshots record image digests, not the images themselves. Docker Official Images (postgres, caddy) stay pullable by digest. Your own images pushed as `:latest` may not: once `:latest` is overwritten, the old digest can disappear from the registry. If a pinned image no longer pulls, rebuild it from that project's git history at the matching commit, or remove its pin from `compose.override.yml`.
 
 == Phase 2: off-site copy (not built)
 
-The plan is to store the repository on the NAS: change `repository.location` to it (sftp or a mounted share), `restic copy` the local history over, and decide whether bunpi keeps a local copy. The pull unit's sandbox must also be extended so the sandboxed rsync cannot reach the new location.
+The plan is to store the repository off the Pi, for example on a NAS: change `repository.location` to it (sftp or a mounted share), `restic copy` the local history over, and decide whether the Pi keeps a local copy. The pull unit's sandbox must also be extended so the sandboxed rsync cannot reach the new location.
 
 == Development
 
@@ -285,6 +285,6 @@ make test-all          # all of the above
 make dist              # release binaries in dist/
 ----
 
-The integration tests run a fake bunhost (Ubuntu with Docker inside) and a fake bunpi (Debian with systemd) as containers, with real ssh, rsync, restic, and systemd sandboxing. They need podman: the fake bunpi uses `--systemd=always`. Rootless podman works.
+The integration tests run a fake server (Ubuntu with Docker inside) and a fake Pi (Debian with systemd) as containers, with real ssh, rsync, restic, and systemd sandboxing. They need podman: the fake Pi uses `--systemd=always`. Rootless podman works.
 
-Releases: pushing a `v*` tag runs the tests, builds `dist/`, and attaches the binaries, config example, units, and bunpi install scripts to a GitHub release. bunhost's scripts are fetched from the tag itself.
+Releases: pushing a `v*` tag runs the tests, builds `dist/`, and attaches the binaries, config example, units, and Pi install scripts to a GitHub release. The server's scripts are fetched from the tag itself.

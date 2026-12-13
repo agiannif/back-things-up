@@ -1,0 +1,77 @@
+[
+    {
+        "Architecture": "amd64",
+        "Config": {
+            "Cmd": [
+                "sleep",
+                "3600"
+            ],
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "Labels": {
+                "com.docker.compose.image.builder": "classic"
+            }
+        },
+        "Created": "2026-12-13T07:45:21.102501653Z",
+        "GraphDriver": {
+            "Data": {
+                "SourceDir": "/var/lib/docker/vfs/dir/1bbb9bcac271dfcf6178e2c8e4a0ae58d3c608c2d68c3bd44d6a723acc503e6a"
+            },
+            "Name": "vfs"
+        },
+        "Id": "sha256:23c44e3a1e3227a3ece1cb46d4a866797192f1391f1113cec6eaf02461a6f7bb",
+        "Metadata": {
+            "LastTagTime": "2026-12-13T07:45:22.0484193Z"
+        },
+        "Os": "linux",
+        "Parent": "sha256:e00b90e6b2bc5aea5557c1242c5adb32b33f02b7a3de32cdd08dadcc28bf0f84",
+        "RepoDigests": [],
+        "RepoTags": [
+            "web-hosting-app:latest"
+        ],
+        "RootFS": {
+            "Layers": [
+                "sha256:6cd030ace585499136a675899c23aeddcf4ae8065a8d35f016a132bfdc3b4aed"
+            ],
+            "Type": "layers"
+        },
+        "Size": 4445814
+    },
+    {
+        "Id": "sha256:b116e155074440ffd9e449559433feb4cd2341eb3554b1da1c638c976e56451d",
+        "RepoTags": [
+            "busybox:1.36"
+        ],
+        "RepoDigests": [
+            "busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
+        ],
+        "Created": "2023-05-18T22:34:17Z",
+        "Config": {
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "Cmd": [
+                "sh"
+            ]
+        },
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 4417150,
+        "GraphDriver": {
+            "Data": {
+                "SourceDir": "/var/lib/docker/vfs/dir/6c40de021e77ba8ba61d820c44cba52d94d96e709de1bca6cb9b9fd47607c310"
+            },
+            "Name": "vfs"
+        },
+        "RootFS": {
+            "Type": "layers",
+            "Layers": [
+                "sha256:97e4ece8f8a4d01b66df2c55c1f1e8a2860597b54dffbbc0df2f9942062cb34d"
+            ]
+        },
+        "Metadata": {
+            "LastTagTime": "0001-01-01T00:00:00Z"
+        }
+    }
+]

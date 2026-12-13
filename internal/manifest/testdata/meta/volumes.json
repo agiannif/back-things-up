@@ -1,0 +1,16 @@
+[
+    {
+        "CreatedAt": "2026-12-13T07:45:22Z",
+        "Driver": "local",
+        "Labels": {
+            "com.docker.compose.config-hash": "55cdfe8e453bd10616658ecf734a4e2fde5847aa52c62df496ef2e97c96d5211",
+            "com.docker.compose.project": "web-hosting",
+            "com.docker.compose.version": "5.8.1",
+            "com.docker.compose.volume": "webdata"
+        },
+        "Mountpoint": "/var/lib/docker/volumes/web-hosting_webdata/_data",
+        "Name": "web-hosting_webdata",
+        "Options": null,
+        "Scope": "local"
+    }
+]

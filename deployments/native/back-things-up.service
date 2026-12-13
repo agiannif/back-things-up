@@ -1,0 +1,17 @@
+# Backs up the server; started by back-things-up.timer. The rsync pull itself runs in the
+# tighter back-things-up-pull.service, which run starts with systemctl start.
+[Unit]
+Description=back-things-up backup of the server
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/btu run
+TimeoutStartSec=4h
+Environment=BACK_THINGS_UP_CONFIG=/etc/back-things-up/config.toml
+ProtectSystem=strict
+ReadWritePaths=/var/lib/back-things-up
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

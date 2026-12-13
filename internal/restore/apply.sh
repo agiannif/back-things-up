@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts a bunhost-backup snapshot back on this host. `bunhost-backup restore` sends it
+# Puts a back-things-up snapshot back on this host. `btu restore` sends it
 # inside payload.tar.gz and runs it as root from the payload's directory:
 #
 #   sudo bash apply.sh

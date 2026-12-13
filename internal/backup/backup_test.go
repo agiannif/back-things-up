@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agiannif/bunhost-backup/internal/config"
+	"github.com/agiannif/back-things-up/internal/config"
 )
 
 func TestRunStepsStopsAtFailure(t *testing.T) {
@@ -65,7 +65,7 @@ func testConfig(t *testing.T) config.Config {
 	return config.Config{
 		Source: config.Source{
 			Host:           "127.0.0.1",
-			User:           "bunhost-backup",
+			User:           "back-things-up",
 			KeyFile:        filepath.Join(keys, "missing_key"),
 			KnownHostsFile: filepath.Join(keys, "known_hosts"),
 		},
@@ -91,7 +91,7 @@ func TestRunFailsWithoutForgetOnPrepareError(t *testing.T) {
 
 	r := Run(context.Background(), cfg, &log, now)
 	if r.OK {
-		t.Fatal("run OK against an unreachable bunhost")
+		t.Fatal("run OK against an unreachable server")
 	}
 	if !strings.HasPrefix(r.Error, "prepare: ") {
 		t.Errorf("Error = %q, want it to start with prepare:", r.Error)

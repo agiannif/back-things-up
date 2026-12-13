@@ -1,5 +1,5 @@
-# Fake bunpi: Debian 13 with systemd as PID 1, like the real Pi (DietPi on Debian 13).
-# Run with --systemd=always. No dbus, like the real Pi: as root, systemctl reaches systemd
+# Fake Pi: Debian 13 with systemd as PID 1, like a minimal Pi OS install.
+# Run with --systemd=always. No dbus, like a minimal Pi: as root, systemctl reaches systemd
 # over /run/systemd/private.
 
 # Official restic release, checked against the published SHA256SUMS.

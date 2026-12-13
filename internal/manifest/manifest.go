@@ -1,5 +1,5 @@
 // Package manifest builds manifest.json from the raw docker and git metadata that
-// bunhost's prepare script writes to staging/meta, and reads and writes it.
+// The server's prepare script writes to staging/meta, and reads and writes it.
 package manifest
 
 import (
@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/agiannif/bunhost-backup/internal/safefile"
+	"github.com/agiannif/back-things-up/internal/safefile"
 )
 
 type Manifest struct {
@@ -55,7 +55,7 @@ type Volume struct {
 }
 
 // maxFileSize caps what Load and Read take from a meta file or manifest.json, which
-// come from bunhost: a planted huge file would otherwise be read into memory whole.
+// come from the server: a planted huge file would otherwise be read into memory whole.
 const maxFileSize = 16 << 20
 
 const (

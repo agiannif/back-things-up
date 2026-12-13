@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agiannif/bunhost-backup/internal/config"
+	"github.com/agiannif/back-things-up/internal/config"
 )
 
 func writePassword(t *testing.T, password string) string {
@@ -103,7 +103,7 @@ func TestInitIfAbsentWrongPassword(t *testing.T) {
 func TestBackupSummary(t *testing.T) {
 	r := initRepo(t)
 	dir := sourceDir(t, string(make([]byte, 1024)))
-	first, err := r.Backup(context.Background(), dir, "bunhost")
+	first, err := r.Backup(context.Background(), dir, "server")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestBackupSummary(t *testing.T) {
 	if first.DataAdded <= 0 {
 		t.Errorf("DataAdded = %d, want > 0", first.DataAdded)
 	}
-	second, err := r.Backup(context.Background(), dir, "bunhost")
+	second, err := r.Backup(context.Background(), dir, "server")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestBackupLogsSummaryNotProgress(t *testing.T) {
 	r := initRepo(t)
 	var log safeBuffer
 	r.Log = &log
-	if _, err := r.Backup(context.Background(), sourceDir(t, "x"), "bunhost"); err != nil {
+	if _, err := r.Backup(context.Background(), sourceDir(t, "x"), "server"); err != nil {
 		t.Fatal(err)
 	}
 	if regexp.MustCompile(`message_type`).MatchString(log.String()) {
@@ -143,7 +143,7 @@ func TestSnapshotsListsHost(t *testing.T) {
 	r := initRepo(t)
 	dir := sourceDir(t, "a")
 	for range 2 {
-		if _, err := r.Backup(context.Background(), dir, "bunhost"); err != nil {
+		if _, err := r.Backup(context.Background(), dir, "server"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -155,7 +155,7 @@ func TestSnapshotsListsHost(t *testing.T) {
 		t.Fatalf("got %d snapshots, want 2", len(snaps))
 	}
 	for _, s := range snaps {
-		if s.Hostname != "bunhost" {
+		if s.Hostname != "server" {
 			t.Errorf("Hostname = %q", s.Hostname)
 		}
 		if len(s.ID) != 64 || s.ShortID == "" || s.Time.IsZero() {
@@ -190,7 +190,7 @@ func TestForgetKeepsPolicy(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "data.txt"), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.Backup(context.Background(), dir, "bunhost"); err != nil {
+		if _, err := r.Backup(context.Background(), dir, "server"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -209,7 +209,7 @@ func TestForgetKeepsPolicy(t *testing.T) {
 func TestRestoreRoundTrip(t *testing.T) {
 	r := initRepo(t)
 	dir := sourceDir(t, "round trip")
-	sum, err := r.Backup(context.Background(), dir, "bunhost")
+	sum, err := r.Backup(context.Background(), dir, "server")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 
 func TestCheck(t *testing.T) {
 	r := initRepo(t)
-	if _, err := r.Backup(context.Background(), sourceDir(t, "a"), "bunhost"); err != nil {
+	if _, err := r.Backup(context.Background(), sourceDir(t, "a"), "server"); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Check(context.Background(), "10%"); err != nil {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Rebuilds the staging dir that bunpi pulls (installed as
-# /usr/local/sbin/bunhost-backup-prepare by setup.sh; bunpi runs it nightly through the
+# Rebuilds the staging dir that the Pi pulls (installed as
+# /usr/local/sbin/back-things-up-prepare by setup.sh; the Pi runs it nightly through the
 # ssh gate and sudo, as root).
 #
 # It finds the one compose project running on this host and stages:
@@ -10,10 +10,10 @@
 # SQLite databases are replaced in staging by consistent `.backup` copies, so the
 # hardlinks never let a backup see (or write) a half-written live database.
 #
-# Exits non-zero with a message on stderr on any failure; bunpi then discards the run.
+# Exits non-zero with a message on stderr on any failure; the Pi then discards the run.
 set -euo pipefail
 
-STAGING_DIR="/var/lib/bunhost-backup/staging"
+STAGING_DIR="/var/lib/back-things-up/staging"
 PROJECT_LABEL="com.docker.compose.project"
 WORKING_DIR_LABEL="com.docker.compose.project.working_dir"
 
@@ -172,7 +172,7 @@ for name in "${!volume_mountpoints[@]}"; do
 done
 
 # Sockets, fifos and device nodes are runtime artifacts, not data, and rsync would
-# recreate device nodes on bunpi.
+# recreate device nodes on the Pi.
 find "$STAGING_DIR/binds" "$STAGING_DIR/volumes" \
     \( -type s -o -type p -o -type b -o -type c \) -print0 > "$WORK_DIR/special"
 while IFS= read -r -d '' special; do

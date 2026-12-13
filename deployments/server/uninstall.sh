@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Removes everything setup.sh created on bunhost: the bunhost-backup user and its home,
-# the sudoers rule, the gate and prepare scripts, and /var/lib/bunhost-backup.
+# Removes everything setup.sh created on the server: the back-things-up user and its home,
+# the sudoers rule, the gate and prepare scripts, and /var/lib/back-things-up.
 #
 #   sudo bash uninstall.sh
 set -euo pipefail
 
-BACKUP_USER="bunhost-backup"
+BACKUP_USER="back-things-up"
 BACKUP_HOME="/home/$BACKUP_USER"
-SUDOERS_FILE="/etc/sudoers.d/bunhost-backup"
-GATE_PATH="/usr/local/sbin/bunhost-backup-gate"
-PREPARE_PATH="/usr/local/sbin/bunhost-backup-prepare"
-STATE_DIR="/var/lib/bunhost-backup"
+SUDOERS_FILE="/etc/sudoers.d/back-things-up"
+GATE_PATH="/usr/local/sbin/back-things-up-gate"
+PREPARE_PATH="/usr/local/sbin/back-things-up-prepare"
+STATE_DIR="/var/lib/back-things-up"
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "error: must be run as root (use sudo)" >&2
@@ -32,4 +32,4 @@ fi
 rm -f "$GATE_PATH" "$PREPARE_PATH"
 rm -rf "$STATE_DIR"
 
-echo "bunhost-backup is removed from this host."
+echo "back-things-up is removed from this host."

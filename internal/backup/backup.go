@@ -11,11 +11,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/agiannif/bunhost-backup/internal/config"
-	"github.com/agiannif/bunhost-backup/internal/manifest"
-	"github.com/agiannif/bunhost-backup/internal/pull"
-	"github.com/agiannif/bunhost-backup/internal/restic"
-	"github.com/agiannif/bunhost-backup/internal/status"
+	"github.com/agiannif/back-things-up/internal/config"
+	"github.com/agiannif/back-things-up/internal/manifest"
+	"github.com/agiannif/back-things-up/internal/pull"
+	"github.com/agiannif/back-things-up/internal/restic"
+	"github.com/agiannif/back-things-up/internal/status"
 )
 
 // checkSubset is the share of pack data each check reads back.
@@ -59,7 +59,7 @@ func Repo(cfg config.Config, log io.Writer) restic.Repo {
 	}
 }
 
-// Run backs up bunhost: prepare its staging dir, pull it into the mirror, record the
+// Run backs up the server: prepare its staging dir, pull it into the mirror, record the
 // manifest, snapshot the mirror, and apply retention. A failed step ends the run before
 // forget, so a bad night never prunes snapshots.
 func Run(ctx context.Context, cfg config.Config, log io.Writer, now func() time.Time) status.Run {

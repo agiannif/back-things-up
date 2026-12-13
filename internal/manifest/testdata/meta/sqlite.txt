@@ -1,1 +1,1 @@
-binds/home/xa/projects/web-hosting/data/site/app.db
+binds/home/deploy/projects/myapp/data/site/app.db

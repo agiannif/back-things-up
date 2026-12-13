@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agiannif/bunhost-backup/internal/cmdrun"
-	"github.com/agiannif/bunhost-backup/internal/manifest"
-	"github.com/agiannif/bunhost-backup/internal/restic"
+	"github.com/agiannif/back-things-up/internal/cmdrun"
+	"github.com/agiannif/back-things-up/internal/manifest"
+	"github.com/agiannif/back-things-up/internal/restic"
 )
 
 func TestNewPlan(t *testing.T) {
@@ -29,10 +29,10 @@ func TestNewPlan(t *testing.T) {
 
 	want := Plan{
 		SnapshotID: "abc123",
-		Project:    "web-hosting",
-		WorkingDir: "/home/xa/projects/web-hosting",
+		Project:    "myapp",
+		WorkingDir: "/home/deploy/projects/myapp",
 		Binds:      m.BindPaths(),
-		Volumes:    []string{"web-hosting_webdata"},
+		Volumes:    []string{"myapp_webdata"},
 		Pins:       []Pin{{Service: "web", Image: "busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"}},
 		Unpinned:   []string{"app"},
 	}
@@ -61,28 +61,28 @@ func TestNewPlanSortsPinsAndUnpinned(t *testing.T) {
 func smallPlan() Plan {
 	return Plan{
 		SnapshotID: "0123abcd",
-		Project:    "web-hosting",
-		WorkingDir: "/home/xa/projects/web-hosting",
-		Binds:      []string{"/home/xa/projects/web-hosting", "/srv/my photos"},
-		Volumes:    []string{"web-hosting_certs"},
+		Project:    "myapp",
+		WorkingDir: "/home/deploy/projects/myapp",
+		Binds:      []string{"/home/deploy/projects/myapp", "/srv/my photos"},
+		Volumes:    []string{"myapp_certs"},
 		Pins:       []Pin{{Service: "writer", Image: "python@sha256:feed"}},
 		Unpinned:   []string{"stateless"},
 	}
 }
 
 func TestPlanFile(t *testing.T) {
-	want := "project\tweb-hosting\n" +
-		"workdir\t/home/xa/projects/web-hosting\n" +
-		"bind\t/home/xa/projects/web-hosting\n" +
+	want := "project\tmyapp\n" +
+		"workdir\t/home/deploy/projects/myapp\n" +
+		"bind\t/home/deploy/projects/myapp\n" +
 		"bind\t/srv/my photos\n" +
-		"volume\tweb-hosting_certs\n"
+		"volume\tmyapp_certs\n"
 	if got := string(smallPlan().PlanFile()); got != want {
 		t.Errorf("plan file =\n%q\nwant\n%q", got, want)
 	}
 }
 
 func TestOverride(t *testing.T) {
-	want := "# Written by bunhost-backup restore from snapshot 0123abcd. Delete once upgrades are intentional again.\n" +
+	want := "# Written by btu restore from snapshot 0123abcd. Delete once upgrades are intentional again.\n" +
 		"services:\n" +
 		"  writer:\n" +
 		"    image: python@sha256:feed\n" +
@@ -110,11 +110,11 @@ func stagingTree(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	write("binds/home/xa/projects/web-hosting/.env", 0o600)
-	write("binds/home/xa/projects/web-hosting/compose.yml", 0o644)
+	write("binds/home/deploy/projects/myapp/.env", 0o600)
+	write("binds/home/deploy/projects/myapp/compose.yml", 0o644)
 	write("binds/srv/my photos/a.jpg", 0o644)
-	write("volumes/web-hosting_certs/cert.pem", 0o640)
-	if err := os.Symlink("compose.yml", filepath.Join(root, "binds/home/xa/projects/web-hosting/link")); err != nil {
+	write("volumes/myapp_certs/cert.pem", 0o640)
+	if err := os.Symlink("compose.yml", filepath.Join(root, "binds/home/deploy/projects/myapp/link")); err != nil {
 		t.Fatal(err)
 	}
 	return root
@@ -172,10 +172,10 @@ func TestWritePayload(t *testing.T) {
 
 	uid, gid := os.Getuid(), os.Getgid()
 	for name, mode := range map[string]int64{
-		"tree/binds/home/xa/projects/web-hosting/.env":        0o600,
-		"tree/binds/home/xa/projects/web-hosting/compose.yml": 0o644,
-		"tree/binds/srv/my photos/a.jpg":                      0o644,
-		"tree/volumes/web-hosting_certs/cert.pem":             0o640,
+		"tree/binds/home/deploy/projects/myapp/.env":        0o600,
+		"tree/binds/home/deploy/projects/myapp/compose.yml": 0o644,
+		"tree/binds/srv/my photos/a.jpg":                    0o644,
+		"tree/volumes/myapp_certs/cert.pem":                 0o640,
 	} {
 		e, ok := entries[name]
 		if !ok {
@@ -189,11 +189,11 @@ func TestWritePayload(t *testing.T) {
 			t.Errorf("%s body = %q, want %q", name, e.body, want)
 		}
 	}
-	link := entries["tree/binds/home/xa/projects/web-hosting/link"]
+	link := entries["tree/binds/home/deploy/projects/myapp/link"]
 	if link.hdr == nil || link.hdr.Typeflag != tar.TypeSymlink || link.hdr.Linkname != "compose.yml" {
 		t.Errorf("link entry = %+v, want a symlink to compose.yml", link.hdr)
 	}
-	dir := entries["tree/volumes/web-hosting_certs/"]
+	dir := entries["tree/volumes/myapp_certs/"]
 	if dir.hdr == nil || dir.hdr.Typeflag != tar.TypeDir {
 		t.Errorf("volume dir entry = %+v, want a directory", dir.hdr)
 	}
@@ -202,12 +202,12 @@ func TestWritePayload(t *testing.T) {
 func TestWritePayloadRejectsUnsafePlans(t *testing.T) {
 	root := stagingTree(t)
 	bad := map[string]func(p *Plan){
-		"relative bind":       func(p *Plan) { p.Binds = []string{"home/xa"} },
+		"relative bind":       func(p *Plan) { p.Binds = []string{"home/deploy"} },
 		"root bind":           func(p *Plan) { p.Binds = []string{"/"} },
-		"unclean bind":        func(p *Plan) { p.Binds = []string{"/home/xa/../etc"} },
+		"unclean bind":        func(p *Plan) { p.Binds = []string{"/home/deploy/../etc"} },
 		"newline in bind":     func(p *Plan) { p.Binds = []string{"/srv/a\nbind\t/etc"} },
 		"tab in workdir":      func(p *Plan) { p.WorkingDir = "/srv/a\tb" },
-		"relative workdir":    func(p *Plan) { p.WorkingDir = "web-hosting" },
+		"relative workdir":    func(p *Plan) { p.WorkingDir = "myapp" },
 		"volume with slash":   func(p *Plan) { p.Volumes = []string{"../etc"} },
 		"newline in project":  func(p *Plan) { p.Project = "web\nbind\t/etc" },
 		"missing staged bind": func(p *Plan) { p.Binds = []string{"/srv/absent"} },
@@ -293,10 +293,10 @@ func TestCheckRefusesSymlinksOnTheWay(t *testing.T) {
 		link, to string
 		change   func(p *Plan)
 	}{
-		"bind root":         {link: "binds/home/xa/projects/web-hosting", to: "/root"},
-		"bind parent":       {link: "binds/home/xa", to: "/root"},
+		"bind root":         {link: "binds/home/deploy/projects/myapp", to: "/root"},
+		"bind parent":       {link: "binds/home/deploy", to: "/root"},
 		"binds dir":         {link: "binds", to: "/"},
-		"volume root":       {link: "volumes/web-hosting_certs", to: "/root"},
+		"volume root":       {link: "volumes/myapp_certs", to: "/root"},
 		"volumes dir":       {link: "volumes", to: "/var/lib"},
 		"nested bind's dir": {link: "binds/srv", to: "/etc"},
 	}
@@ -345,7 +345,7 @@ func TestCheckRefusesSystemBinds(t *testing.T) {
 	// Siblings that only share a prefix, and dirs inside the protected parents, are
 	// ordinary data.
 	for _, rel := range []string{"binds/etcetera", "binds/var/lib/dockerish", "binds/rooted", "binds/var/runner",
-		"binds/var/www", "binds/var/lib/app", "binds/home/xa/projects/other", "binds/homes"} {
+		"binds/var/www", "binds/var/lib/app", "binds/home/deploy/projects/other", "binds/homes"} {
 		if err := os.MkdirAll(filepath.Join(root, rel), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -356,7 +356,7 @@ func TestCheckRefusesSystemBinds(t *testing.T) {
 		}
 	}
 	p := smallPlan()
-	p.WorkingDir = "/root/web-hosting"
+	p.WorkingDir = "/root/myapp"
 	if err := p.check(root); err == nil || !strings.Contains(err.Error(), "system path") {
 		t.Errorf("workdir under /root: check = %v, want a system path refusal", err)
 	}
@@ -408,10 +408,10 @@ func snapshotOf(t *testing.T) (restic.Repo, string, string) {
 		t.Fatal(err)
 	}
 	m := manifest.Manifest{
-		Host:       "bunhost",
-		Compose:    manifest.Compose{Project: "web-hosting", WorkingDir: "/home/xa/projects/web-hosting"},
+		Host:       "server",
+		Compose:    manifest.Compose{Project: "myapp", WorkingDir: "/home/deploy/projects/myapp"},
 		Containers: []manifest.Container{{Service: "writer", ImageDigest: "python@sha256:feed"}, {Service: "stateless"}},
-		Volumes:    []manifest.Volume{{Name: "web-hosting_certs"}},
+		Volumes:    []manifest.Volume{{Name: "myapp_certs"}},
 	}
 	if err := manifest.Write(filepath.Join(mirror, "manifest.json"), m); err != nil {
 		t.Fatal(err)
@@ -426,7 +426,7 @@ func snapshotOf(t *testing.T) (restic.Repo, string, string) {
 	if _, err := repo.InitIfAbsent(ctx); err != nil {
 		t.Fatal(err)
 	}
-	sum, err := repo.Backup(ctx, mirror, "bunhost")
+	sum, err := repo.Backup(ctx, mirror, "server")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,9 +457,9 @@ func TestRunAsksBeforeSending(t *testing.T) {
 			t.Errorf("answer %q: err = %v, want the abort", answer, err)
 		}
 		for _, want := range []string{
-			"Restore snapshot " + id[:8] + " of web-hosting (bunhost) to " + target + ":\n",
-			"  bind:     /home/xa/projects/web-hosting\n",
-			"  volume:   web-hosting_certs\n",
+			"Restore snapshot " + id[:8] + " of myapp (server) to " + target + ":\n",
+			"  bind:     /home/deploy/projects/myapp\n",
+			"  volume:   myapp_certs\n",
 			"  pinned:   writer python@sha256:feed\n",
 			"  unpinned: stateless\n",
 			"Type yes to continue: ",

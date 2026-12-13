@@ -27,24 +27,24 @@ func loadErr(t *testing.T, body, want string) {
 }
 
 func TestLoadDefaults(t *testing.T) {
-	cfg, err := Load(writeConfig(t, "[source]\nhost = \"bunhost.example\"\n"))
+	cfg, err := Load(writeConfig(t, "[source]\nhost = \"server.example\"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Config{
 		Source: Source{
-			Host:           "bunhost.example",
-			User:           "bunhost-backup",
-			KeyFile:        "/etc/bunhost-backup/id_ed25519",
-			KnownHostsFile: "/etc/bunhost-backup/known_hosts",
+			Host:           "server.example",
+			User:           "back-things-up",
+			KeyFile:        "/etc/back-things-up/id_ed25519",
+			KnownHostsFile: "/etc/back-things-up/known_hosts",
 		},
 		Repository: Repository{
-			Location:     "/var/lib/bunhost-backup/repo",
-			PasswordFile: "/etc/bunhost-backup/restic-password",
+			Location:     "/var/lib/back-things-up/repo",
+			PasswordFile: "/etc/back-things-up/restic-password",
 		},
 		Retention:  Retention{Daily: 7, Weekly: 4, Monthly: 12, Yearly: 5},
-		StateDir:   "/var/lib/bunhost-backup",
-		ResticPath: "/usr/local/lib/bunhost-backup/restic",
+		StateDir:   "/var/lib/back-things-up",
+		ResticPath: "/usr/local/lib/back-things-up/restic",
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("got %+v\nwant %+v", cfg, want)
@@ -70,15 +70,15 @@ state_dir = "/srv/bb"
 restic_path = "/opt/restic"
 
 [source]
-host = "bunhost.example"
+host = "server.example"
 user = "backup"
 key_file = "/k"
 known_hosts_file = "/kh"
-excludes = ["binds/**/data/asoftfacade/ghost/logs/"]
+excludes = ["binds/**/logs/"]
 
 [repository]
-location = "/var/lib/bunhost-backup/repo"
-password_file = "/etc/bunhost-backup/restic-password"
+location = "/var/lib/back-things-up/repo"
+password_file = "/etc/back-things-up/restic-password"
 
 [retention]
 daily = 1
@@ -91,12 +91,12 @@ yearly = 0
 	}
 	want := Config{
 		Source: Source{
-			Host: "bunhost.example", User: "backup", KeyFile: "/k", KnownHostsFile: "/kh",
-			Excludes: []string{"binds/**/data/asoftfacade/ghost/logs/"},
+			Host: "server.example", User: "backup", KeyFile: "/k", KnownHostsFile: "/kh",
+			Excludes: []string{"binds/**/logs/"},
 		},
 		Repository: Repository{
-			Location:     "/var/lib/bunhost-backup/repo",
-			PasswordFile: "/etc/bunhost-backup/restic-password",
+			Location:     "/var/lib/back-things-up/repo",
+			PasswordFile: "/etc/back-things-up/restic-password",
 		},
 		Retention:  Retention{Daily: 1, Weekly: 2, Monthly: 3, Yearly: 0},
 		StateDir:   "/srv/bb",
@@ -107,27 +107,13 @@ yearly = 0
 	}
 }
 
-func TestLoadSpecExample(t *testing.T) {
-	cfg, err := Load(writeConfig(t, `
-[source]
-host = "bunhost.example"        # ssh target, user is "bunhost-backup"
-excludes = ["binds/**/data/asoftfacade/ghost/logs/"]
-
-[repository]
-location = "/var/lib/bunhost-backup/repo"   # phase 2: change to the NAS
-password_file = "/etc/bunhost-backup/restic-password"
-
-[retention]
-daily = 7
-weekly = 4
-monthly = 12
-yearly = 5
-`))
+func TestLoadShippedExample(t *testing.T) {
+	cfg, err := Load("../../deployments/native/config.example.toml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Source.Host != "bunhost.example" || cfg.Retention != (Retention{7, 4, 12, 5}) ||
-		len(cfg.Source.Excludes) != 1 || cfg.Source.User != "bunhost-backup" {
+	if cfg.Source.Host != "server.example.com" || cfg.Retention != (Retention{7, 4, 12, 5}) ||
+		len(cfg.Source.Excludes) != 0 || cfg.Source.User != "back-things-up" {
 		t.Errorf("got %+v", cfg)
 	}
 }
@@ -139,10 +125,10 @@ func TestLoadMissingHost(t *testing.T) {
 // The user and host become ssh's and rsync's user@host argument, so anything that
 // could turn into an option or change the destination is rejected.
 func TestLoadRejectsUnsafeSourceNames(t *testing.T) {
-	for _, bad := range []string{"-oProxyCommand=x", "bun host", "bun\thost", "a@b", "a:b", "bunhost\n"} {
+	for _, bad := range []string{"-oProxyCommand=x", "my host", "my\thost", "a@b", "a:b", "server\n"} {
 		for _, key := range []string{"host", "user"} {
 			t.Run(key+" "+bad, func(t *testing.T) {
-				body := "[source]\nhost = \"bunhost\"\n" + key + " = " + strconv.Quote(bad) + "\n"
+				body := "[source]\nhost = \"server\"\n" + key + " = " + strconv.Quote(bad) + "\n"
 				if key == "host" {
 					body = "[source]\nhost = " + strconv.Quote(bad) + "\n"
 				}
@@ -153,11 +139,11 @@ func TestLoadRejectsUnsafeSourceNames(t *testing.T) {
 }
 
 func TestLoadAcceptsTypicalSourceNames(t *testing.T) {
-	cfg, err := Load(writeConfig(t, "[source]\nhost = \"bunhost-1.example.com\"\nuser = \"bunhost_backup\"\n"))
+	cfg, err := Load(writeConfig(t, "[source]\nhost = \"server-1.example.com\"\nuser = \"back_things_up\"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Source.Host != "bunhost-1.example.com" || cfg.Source.User != "bunhost_backup" {
+	if cfg.Source.Host != "server-1.example.com" || cfg.Source.User != "back_things_up" {
 		t.Errorf("source = %+v", cfg.Source)
 	}
 }
@@ -182,12 +168,12 @@ func TestLoadMissingFile(t *testing.T) {
 }
 
 func TestPath(t *testing.T) {
-	t.Setenv("BUNHOST_BACKUP_CONFIG", "/x/y.toml")
+	t.Setenv("BACK_THINGS_UP_CONFIG", "/x/y.toml")
 	if got := Path(); got != "/x/y.toml" {
 		t.Errorf("Path() = %q", got)
 	}
-	t.Setenv("BUNHOST_BACKUP_CONFIG", "")
-	if got := Path(); got != "/etc/bunhost-backup/config.toml" {
+	t.Setenv("BACK_THINGS_UP_CONFIG", "")
+	if got := Path(); got != "/etc/back-things-up/config.toml" {
 		t.Errorf("Path() = %q", got)
 	}
 }

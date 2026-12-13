@@ -38,7 +38,7 @@ func writePayload(t *testing.T, plan string, entries []payloadEntry) string {
 	all := append([]payloadEntry{
 		{name: "apply.sh", body: string(script)},
 		{name: "plan.txt", body: plan},
-		{name: "compose.override.yml", body: "# Written by bunhost-backup restore from snapshot test.\nservices:\n"},
+		{name: "compose.override.yml", body: "# Written by btu restore from snapshot test.\nservices:\n"},
 	}, entries...)
 	for _, e := range all {
 		hdr := &tar.Header{Name: e.name, Mode: 0o644, Typeflag: tar.TypeReg, Size: int64(len(e.body))}
@@ -78,12 +78,12 @@ func runApply(t *testing.T, c Container, payload string) (stdout, stderr string,
 
 const applyPlan = "project\tapplytest\nworkdir\t/srv/app\nbind\t/srv/app\n"
 
-// TestApply drives apply.sh on a fake bunhost with payloads restore itself would never
+// TestApply drives apply.sh on a fake server with payloads restore itself would never
 // build. /srv/app already holds data each time, so anything wrongly moved aside shows.
 func TestApply(t *testing.T) {
 	RequireImages(t)
 	net := NewNetwork(t)
-	host := StartBunhost(t, net, "target")
+	host := StartServer(t, net, "target")
 	fresh := func(t *testing.T) {
 		t.Helper()
 		host.MustExec(t, "sh", "-c", "rm -rf /srv/* && mkdir /srv/app && echo existing > /srv/app/file")
@@ -148,7 +148,7 @@ func TestApply(t *testing.T) {
 			t.Fatalf("moved aside %q, want the old /srv/app and the snapshot's override", aside)
 		}
 		host.MustExec(t, "sh", "-c", `set -- /srv/app/compose.override.yml.pre-restore-* && test "$(cat "$1")" = "# from the old host"`)
-		if got := host.MustExec(t, "head", "-n", "1", "/srv/app/compose.override.yml"); !strings.HasPrefix(got, "# Written by bunhost-backup restore") {
+		if got := host.MustExec(t, "head", "-n", "1", "/srv/app/compose.override.yml"); !strings.HasPrefix(got, "# Written by btu restore") {
 			t.Errorf("override = %q, want the payload's", got)
 		}
 		for _, path := range aside {

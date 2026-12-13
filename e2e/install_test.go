@@ -8,82 +8,82 @@ import (
 	"testing"
 )
 
-// Where the IT puts deployments/native and the built binary inside bunpi.
+// Where the IT puts deployments/native and the built binary inside the Pi.
 const (
 	nativeScripts = "/root/native"
-	localBinary   = "/root/bunhost-backup"
+	localBinary   = "/root/btu"
 )
 
 var (
 	installedUnits = []string{
-		"bunhost-backup.service", "bunhost-backup.timer",
-		"bunhost-backup-check.service", "bunhost-backup-check.timer", pullUnit,
+		"back-things-up.service", "back-things-up.timer",
+		"back-things-up-check.service", "back-things-up-check.timer", pullUnit,
 	}
-	installedTimers = []string{"bunhost-backup.timer", "bunhost-backup-check.timer"}
+	installedTimers = []string{"back-things-up.timer", "back-things-up-check.timer"}
 )
 
-// copyInstallFiles copies deployments/native and a freshly built binary into bunpi.
-func copyInstallFiles(t *testing.T, bunpi Container) {
+// copyInstallFiles copies deployments/native and a freshly built binary into the Pi.
+func copyInstallFiles(t *testing.T, pi Container) {
 	t.Helper()
-	bunpi.CopyIn(t, "../deployments/native", nativeScripts)
-	bunpi.CopyIn(t, buildBinary(t), localBinary)
+	pi.CopyIn(t, "../deployments/native", nativeScripts)
+	pi.CopyIn(t, buildBinary(t), localBinary)
 }
 
 // runInstall runs the copied-in install.sh from local files and returns its result.
-func runInstall(t *testing.T, bunpi Container) (stdout, stderr string, code int) {
+func runInstall(t *testing.T, pi Container) (stdout, stderr string, code int) {
 	t.Helper()
-	return bunpi.Exec(t, "env", "BINARY="+localBinary,
+	return pi.Exec(t, "env", "BINARY="+localBinary,
 		"CONFIG_EXAMPLE="+nativeScripts+"/config.example.toml", "UNIT_DIR="+nativeScripts,
 		"RESTIC_BINARY=/opt/restic-release/restic", "bash", nativeScripts+"/install.sh")
 }
 
 // mustInstall runs install.sh and fails the test unless it exits 0 with nothing on
 // stderr. It returns the install's output.
-func mustInstall(t *testing.T, bunpi Container) string {
+func mustInstall(t *testing.T, pi Container) string {
 	t.Helper()
-	stdout, stderr, code := runInstall(t, bunpi)
+	stdout, stderr, code := runInstall(t, pi)
 	if code != 0 || stderr != "" {
 		t.Fatalf("install: exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 	return stdout
 }
 
-// installedBunpi starts a bunpi and installs bunhost-backup with install.sh.
-func installedBunpi(t *testing.T, net string) (Container, string) {
+// installedPi starts a Pi and installs back-things-up with install.sh.
+func installedPi(t *testing.T, net string) (Container, string) {
 	t.Helper()
-	bunpi := StartBunpi(t, net, "bunpi")
-	copyInstallFiles(t, bunpi)
-	return bunpi, mustInstall(t, bunpi)
+	pi := StartPi(t, net, "pi")
+	copyInstallFiles(t, pi)
+	return pi, mustInstall(t, pi)
 }
 
 // isEnabled returns systemctl is-enabled's answer for unit.
-func isEnabled(t *testing.T, bunpi Container, unit string) string {
+func isEnabled(t *testing.T, pi Container, unit string) string {
 	t.Helper()
-	stdout, _, _ := bunpi.Exec(t, "systemctl", "is-enabled", unit)
+	stdout, _, _ := pi.Exec(t, "systemctl", "is-enabled", unit)
 	return strings.TrimSpace(stdout)
 }
 
 func TestInstallFresh(t *testing.T) {
 	RequireImages(t)
-	bunpi, output := installedBunpi(t, NewNetwork(t))
+	pi, output := installedPi(t, NewNetwork(t))
 
-	assertStat(t, bunpi, bunpiConfigDir, "700 root:root")
-	assertStat(t, bunpi, bunpiConfigDir+"/id_ed25519", "600 root:root")
-	assertStat(t, bunpi, bunpiConfigDir+"/restic-password", "600 root:root")
-	assertStat(t, bunpi, bunpiConfigDir+"/config.toml", "600 root:root")
-	assertStat(t, bunpi, "/usr/local/bin/bunhost-backup", "755 root:root")
-	assertStat(t, bunpi, "/usr/local/lib/bunhost-backup/restic", "755 root:root")
+	assertStat(t, pi, piConfigDir, "700 root:root")
+	assertStat(t, pi, piConfigDir+"/id_ed25519", "600 root:root")
+	assertStat(t, pi, piConfigDir+"/restic-password", "600 root:root")
+	assertStat(t, pi, piConfigDir+"/config.toml", "600 root:root")
+	assertStat(t, pi, "/usr/local/bin/btu", "755 root:root")
+	assertStat(t, pi, "/usr/local/lib/back-things-up/restic", "755 root:root")
 	for _, dir := range []string{"", "/repo", "/mirror", "/pull", "/restore"} {
-		assertStat(t, bunpi, bunpiStateDir+dir, "700 root:root")
+		assertStat(t, pi, piStateDir+dir, "700 root:root")
 	}
 	for _, unit := range installedUnits {
-		assertStat(t, bunpi, "/etc/systemd/system/"+unit, "644 root:root")
+		assertStat(t, pi, "/etc/systemd/system/"+unit, "644 root:root")
 	}
 	// The Pi has no RTC, so snapshot times and the timers wait for time sync; a large
 	// pull, backup or check can outlast systemd's default start timeout.
-	for _, unit := range []string{"bunhost-backup.service", "bunhost-backup-check.service"} {
+	for _, unit := range []string{"back-things-up.service", "back-things-up-check.service"} {
 		props := map[string]string{}
-		for _, line := range strings.Split(bunpi.MustExec(t, "systemctl", "show", "-p", "TimeoutStartUSec", "-p", "Wants", "-p", "After", unit), "\n") {
+		for _, line := range strings.Split(pi.MustExec(t, "systemctl", "show", "-p", "TimeoutStartUSec", "-p", "Wants", "-p", "After", unit), "\n") {
 			if key, value, ok := strings.Cut(line, "="); ok {
 				props[key] = value
 			}
@@ -98,33 +98,33 @@ func TestInstallFresh(t *testing.T) {
 		}
 	}
 
-	if config, example := bunpi.MustExec(t, "cat", bunpiConfigDir+"/config.toml"),
-		bunpi.MustExec(t, "cat", nativeScripts+"/config.example.toml"); config != example {
+	if config, example := pi.MustExec(t, "cat", piConfigDir+"/config.toml"),
+		pi.MustExec(t, "cat", nativeScripts+"/config.example.toml"); config != example {
 		t.Errorf("config.toml = %q, want the example", config)
 	}
-	if password := strings.TrimSpace(bunpi.MustExec(t, "cat", bunpiConfigDir+"/restic-password")); len(password) != 44 {
+	if password := strings.TrimSpace(pi.MustExec(t, "cat", piConfigDir+"/restic-password")); len(password) != 44 {
 		t.Errorf("restic password %q, want 32 random bytes in base64", password)
 	}
-	if version := bunpi.MustExec(t, "/usr/local/lib/bunhost-backup/restic", "version"); !strings.HasPrefix(version, "restic 0.20.0 ") {
+	if version := pi.MustExec(t, "/usr/local/lib/back-things-up/restic", "version"); !strings.HasPrefix(version, "restic 0.20.0 ") {
 		t.Errorf("installed restic version = %q, want 0.20.0", version)
 	}
-	pubkey := strings.TrimSpace(bunpi.MustExec(t, "cat", bunpiConfigDir+"/id_ed25519.pub"))
-	if !strings.HasSuffix(pubkey, " bunpi-bunhost-backup") {
-		t.Errorf("public key = %q, want comment bunpi-bunhost-backup", pubkey)
+	pubkey := strings.TrimSpace(pi.MustExec(t, "cat", piConfigDir+"/id_ed25519.pub"))
+	if !strings.HasSuffix(pubkey, " back-things-up") {
+		t.Errorf("public key = %q, want comment back-things-up", pubkey)
 	}
 	for _, want := range []string{
 		pubkey,
 		`| sudo VERSION=<tag> bash -s -- "` + pubkey + `"`,
-		"ssh-keyscan -t ed25519 <bunhost> > /etc/bunhost-backup/known_hosts",
+		"ssh-keyscan -t ed25519 <server> > /etc/back-things-up/known_hosts",
 		"ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub",
-		"sudo cat /etc/bunhost-backup/restic-password",
+		"sudo cat /etc/back-things-up/restic-password",
 	} {
 		if !strings.Contains(output, want) {
 			t.Errorf("install output lacks %q:\n%s", want, output)
 		}
 	}
 	for _, timer := range installedTimers {
-		if got := isEnabled(t, bunpi, timer); got != "disabled" {
+		if got := isEnabled(t, pi, timer); got != "disabled" {
 			t.Errorf("%s is %q, want disabled until the host is set and pinned", timer, got)
 		}
 	}
@@ -132,20 +132,20 @@ func TestInstallFresh(t *testing.T) {
 
 func TestInstallKeepsSecrets(t *testing.T) {
 	RequireImages(t)
-	bunpi, _ := installedBunpi(t, NewNetwork(t))
-	bunpi.MustExec(t, "sh", "-c", `echo '# edited' >> "$0"`, bunpiConfigDir+"/config.toml")
+	pi, _ := installedPi(t, NewNetwork(t))
+	pi.MustExec(t, "sh", "-c", `echo '# edited' >> "$0"`, piConfigDir+"/config.toml")
 	kept := []string{"id_ed25519", "id_ed25519.pub", "restic-password", "config.toml"}
 	contents := func() map[string]string {
 		m := map[string]string{}
 		for _, f := range kept {
-			m[f] = bunpi.MustExec(t, "cat", bunpiConfigDir+"/"+f)
+			m[f] = pi.MustExec(t, "cat", piConfigDir+"/"+f)
 		}
 		return m
 	}
 	before := contents()
-	resticInode := statOf(t, bunpi, "%i", "/usr/local/lib/bunhost-backup/restic")
+	resticInode := statOf(t, pi, "%i", "/usr/local/lib/back-things-up/restic")
 
-	mustInstall(t, bunpi)
+	mustInstall(t, pi)
 
 	after := contents()
 	for _, f := range kept {
@@ -153,23 +153,23 @@ func TestInstallKeepsSecrets(t *testing.T) {
 			t.Errorf("%s changed by the second install", f)
 		}
 	}
-	if inode := statOf(t, bunpi, "%i", "/usr/local/lib/bunhost-backup/restic"); inode != resticInode {
+	if inode := statOf(t, pi, "%i", "/usr/local/lib/back-things-up/restic"); inode != resticInode {
 		t.Error("restic reinstalled although the installed version matches")
 	}
 }
 
 func TestInstallMissingPrereq(t *testing.T) {
 	RequireImages(t)
-	bunpi := StartBunpi(t, NewNetwork(t), "bunpi")
-	copyInstallFiles(t, bunpi)
+	pi := StartPi(t, NewNetwork(t), "pi")
+	copyInstallFiles(t, pi)
 
 	// A PATH of symlinks to every system command except rsync and ssh-keygen hides them
 	// without touching the real binaries.
-	bunpi.MustExec(t, "sh", "-c", `mkdir /tmp/hidden
+	pi.MustExec(t, "sh", "-c", `mkdir /tmp/hidden
 for f in /usr/local/sbin/* /usr/local/bin/* /usr/sbin/* /usr/bin/*; do
     case "$(basename "$f")" in rsync|ssh-keygen) ;; *) ln -sf "$f" /tmp/hidden/ ;; esac
 done`)
-	_, stderr, code := bunpi.Exec(t, "env", "PATH=/tmp/hidden", "BINARY="+localBinary,
+	_, stderr, code := pi.Exec(t, "env", "PATH=/tmp/hidden", "BINARY="+localBinary,
 		"CONFIG_EXAMPLE="+nativeScripts+"/config.example.toml", "UNIT_DIR="+nativeScripts,
 		"RESTIC_BINARY=/opt/restic-release/restic", "/usr/bin/bash", nativeScripts+"/install.sh")
 	if code == 0 {
@@ -178,7 +178,7 @@ done`)
 	if !strings.Contains(stderr, "missing prerequisites: rsync ssh-keygen") {
 		t.Errorf("stderr = %q, want it to name rsync and ssh-keygen", stderr)
 	}
-	if _, _, code := bunpi.Exec(t, "test", "-e", bunpiConfigDir); code == 0 {
+	if _, _, code := pi.Exec(t, "test", "-e", piConfigDir); code == 0 {
 		t.Error("install created the config dir despite the missing prerequisites")
 	}
 }
@@ -186,65 +186,65 @@ done`)
 func TestInstallEnablesTimers(t *testing.T) {
 	RequireImages(t)
 	net := NewNetwork(t)
-	bunhost := StartBunhost(t, net, "bunhost")
-	bunpi, _ := installedBunpi(t, net)
-	SetupBunhost(t, bunhost, strings.TrimSpace(bunpi.MustExec(t, "cat", bunpiConfigDir+"/id_ed25519.pub")))
-	StartFixture(t, bunhost)
+	server := StartServer(t, net, "server")
+	pi, _ := installedPi(t, net)
+	SetupServer(t, server, strings.TrimSpace(pi.MustExec(t, "cat", piConfigDir+"/id_ed25519.pub")))
+	StartFixture(t, server)
 
-	bunpi.MustExec(t, "sed", "-i", `s/^host = "bunhost.example"/host = "bunhost"/`, bunpiConfigDir+"/config.toml")
-	output := mustInstall(t, bunpi)
+	pi.MustExec(t, "sed", "-i", `s/^host = "server.example.com"/host = "server"/`, piConfigDir+"/config.toml")
+	output := mustInstall(t, pi)
 	if !strings.Contains(output, "ssh-keyscan") {
 		t.Errorf("install with known_hosts missing should still print next steps:\n%s", output)
 	}
-	if got := isEnabled(t, bunpi, "bunhost-backup.timer"); got != "disabled" {
+	if got := isEnabled(t, pi, "back-things-up.timer"); got != "disabled" {
 		t.Errorf("timer is %q with known_hosts missing, want disabled", got)
 	}
 
-	bunpi.MustExec(t, "sh", "-c", `ssh-keyscan -q -t ed25519 bunhost > "$0"`, bunpiConfigDir+"/known_hosts")
-	output = mustInstall(t, bunpi)
+	pi.MustExec(t, "sh", "-c", `ssh-keyscan -q -t ed25519 server > "$0"`, piConfigDir+"/known_hosts")
+	output = mustInstall(t, pi)
 	if strings.Contains(output, "Next steps") {
 		t.Errorf("install with host set and pinned still prints next steps:\n%s", output)
 	}
 	for _, timer := range installedTimers {
-		if got := isEnabled(t, bunpi, timer); got != "enabled" {
+		if got := isEnabled(t, pi, timer); got != "enabled" {
 			t.Errorf("%s is %q, want enabled", timer, got)
 		}
-		if _, _, code := bunpi.Exec(t, "systemctl", "is-active", "--quiet", timer); code != 0 {
+		if _, _, code := pi.Exec(t, "systemctl", "is-active", "--quiet", timer); code != 0 {
 			t.Errorf("%s is not active", timer)
 		}
 	}
 
-	if stdout, stderr, code := bunpi.Exec(t, "systemctl", "start", "bunhost-backup.service"); code != 0 {
-		journal, _, _ := bunpi.Exec(t, "journalctl", "--no-pager", "-u", "bunhost-backup.service", "-u", pullUnit)
-		t.Fatalf("start bunhost-backup.service: exit %d\nstdout: %s\nstderr: %s\njournal:\n%s", code, stdout, stderr, journal)
+	if stdout, stderr, code := pi.Exec(t, "systemctl", "start", "back-things-up.service"); code != 0 {
+		journal, _, _ := pi.Exec(t, "journalctl", "--no-pager", "-u", "back-things-up.service", "-u", pullUnit)
+		t.Fatalf("start back-things-up.service: exit %d\nstdout: %s\nstderr: %s\njournal:\n%s", code, stdout, stderr, journal)
 	}
-	if summary := bunpi.MustExec(t, "bunhost-backup", "status"); !strings.Contains(summary, "last run: ok ") {
+	if summary := pi.MustExec(t, "btu", "status"); !strings.Contains(summary, "last run: ok ") {
 		t.Errorf("status after the unit's run:\n%s\nwant last run ok", summary)
 	}
 }
 
 func TestUninstallKeepsRepo(t *testing.T) {
 	RequireImages(t)
-	bunpi, _ := installedBunpi(t, NewNetwork(t))
+	pi, _ := installedPi(t, NewNetwork(t))
 	// Timers as a configured install would have them.
-	bunpi.MustExec(t, append([]string{"systemctl", "enable", "--now"}, installedTimers...)...)
+	pi.MustExec(t, append([]string{"systemctl", "enable", "--now"}, installedTimers...)...)
 
-	stdout, stderr, code := bunpi.Exec(t, "bash", nativeScripts+"/uninstall.sh")
+	stdout, stderr, code := pi.Exec(t, "bash", nativeScripts+"/uninstall.sh")
 	if code != 0 || stderr != "" {
 		t.Fatalf("uninstall: exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
-	if !strings.Contains(stdout, "Kept "+bunpiConfigDir+" and "+bunpiStateDir) {
+	if !strings.Contains(stdout, "Kept "+piConfigDir+" and "+piStateDir) {
 		t.Errorf("uninstall output should say what it kept:\n%s", stdout)
 	}
-	assertUninstalled(t, bunpi)
-	for _, path := range []string{bunpiConfigDir + "/restic-password", bunpiConfigDir + "/id_ed25519", bunpiStateDir + "/repo"} {
-		if _, _, code := bunpi.Exec(t, "test", "-e", path); code != 0 {
+	assertUninstalled(t, pi)
+	for _, path := range []string{piConfigDir + "/restic-password", piConfigDir + "/id_ed25519", piStateDir + "/repo"} {
+		if _, _, code := pi.Exec(t, "test", "-e", path); code != 0 {
 			t.Errorf("%s removed, want it kept without --purge", path)
 		}
 	}
 
 	t.Run("second uninstall is a no-op", func(t *testing.T) {
-		if stdout, stderr, code := bunpi.Exec(t, "bash", nativeScripts+"/uninstall.sh"); code != 0 || stderr != "" {
+		if stdout, stderr, code := pi.Exec(t, "bash", nativeScripts+"/uninstall.sh"); code != 0 || stderr != "" {
 			t.Fatalf("uninstall: exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 		}
 	})
@@ -252,38 +252,38 @@ func TestUninstallKeepsRepo(t *testing.T) {
 
 func TestUninstallPurge(t *testing.T) {
 	RequireImages(t)
-	bunpi, _ := installedBunpi(t, NewNetwork(t))
+	pi, _ := installedPi(t, NewNetwork(t))
 
-	stdout, stderr, code := bunpi.Exec(t, "bash", nativeScripts+"/uninstall.sh", "--purge")
+	stdout, stderr, code := pi.Exec(t, "bash", nativeScripts+"/uninstall.sh", "--purge")
 	if code != 0 || stderr != "" {
 		t.Fatalf("uninstall --purge: exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
-	assertUninstalled(t, bunpi)
-	for _, path := range []string{bunpiConfigDir, bunpiStateDir} {
-		if _, _, code := bunpi.Exec(t, "test", "-e", path); code == 0 {
+	assertUninstalled(t, pi)
+	for _, path := range []string{piConfigDir, piStateDir} {
+		if _, _, code := pi.Exec(t, "test", "-e", path); code == 0 {
 			t.Errorf("%s still exists after --purge", path)
 		}
 	}
 }
 
 // assertUninstalled checks that the units, timers, binary, and restic are gone.
-func assertUninstalled(t *testing.T, bunpi Container) {
+func assertUninstalled(t *testing.T, pi Container) {
 	t.Helper()
-	for _, path := range []string{"/usr/local/bin/bunhost-backup", "/usr/local/lib/bunhost-backup"} {
-		if _, _, code := bunpi.Exec(t, "test", "-e", path); code == 0 {
+	for _, path := range []string{"/usr/local/bin/btu", "/usr/local/lib/back-things-up"} {
+		if _, _, code := pi.Exec(t, "test", "-e", path); code == 0 {
 			t.Errorf("%s still exists", path)
 		}
 	}
 	for _, unit := range installedUnits {
-		if _, _, code := bunpi.Exec(t, "test", "-e", "/etc/systemd/system/"+unit); code == 0 {
+		if _, _, code := pi.Exec(t, "test", "-e", "/etc/systemd/system/"+unit); code == 0 {
 			t.Errorf("unit %s still installed", unit)
 		}
 	}
 	for _, timer := range installedTimers {
-		if _, _, code := bunpi.Exec(t, "test", "-e", "/etc/systemd/system/timers.target.wants/"+timer); code == 0 {
+		if _, _, code := pi.Exec(t, "test", "-e", "/etc/systemd/system/timers.target.wants/"+timer); code == 0 {
 			t.Errorf("%s still enabled", timer)
 		}
-		if _, _, code := bunpi.Exec(t, "systemctl", "is-active", "--quiet", timer); code == 0 {
+		if _, _, code := pi.Exec(t, "systemctl", "is-active", "--quiet", timer); code == 0 {
 			t.Errorf("%s still active", timer)
 		}
 	}

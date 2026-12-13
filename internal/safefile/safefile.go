@@ -1,4 +1,4 @@
-// Package safefile reads and writes files in places bunhost's data can reach, such as
+// Package safefile reads and writes files in places the server's data can reach, such as
 // the mirror or the pull unit's output dir. Anything there may be a planted symlink or
 // special file, so these never follow a link at the path's last component, never block
 // opening a FIFO, and never read more than a caller's cap.

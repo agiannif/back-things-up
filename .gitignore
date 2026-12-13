@@ -1,3 +1,5 @@
 docs/
 dist/
-/bunhost-backup
+/btu
+/config.local.toml
+/local.mk

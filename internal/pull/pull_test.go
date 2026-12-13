@@ -11,25 +11,25 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agiannif/bunhost-backup/internal/cmdrun"
-	"github.com/agiannif/bunhost-backup/internal/config"
+	"github.com/agiannif/back-things-up/internal/cmdrun"
+	"github.com/agiannif/back-things-up/internal/config"
 )
 
 var sampleSource = config.Source{
-	Host:           "bunhost.example",
-	User:           "bunhost-backup",
-	KeyFile:        "/etc/bunhost-backup/id_ed25519",
-	KnownHostsFile: "/etc/bunhost-backup/known_hosts",
+	Host:           "server.example",
+	User:           "back-things-up",
+	KeyFile:        "/etc/back-things-up/id_ed25519",
+	KnownHostsFile: "/etc/back-things-up/known_hosts",
 	Excludes:       []string{"binds/**/logs/", "volumes/cache/"},
 }
 
 func TestSSHArgs(t *testing.T) {
 	want := []string{
 		"-F", "/dev/null",
-		"-i", "/etc/bunhost-backup/id_ed25519",
+		"-i", "/etc/back-things-up/id_ed25519",
 		"-o", "BatchMode=yes",
 		"-o", "StrictHostKeyChecking=yes",
-		"-o", "UserKnownHostsFile=/etc/bunhost-backup/known_hosts",
+		"-o", "UserKnownHostsFile=/etc/back-things-up/known_hosts",
 		"-o", "ServerAliveInterval=30",
 		"-o", "ServerAliveCountMax=4",
 	}
@@ -50,11 +50,11 @@ func TestRsyncArgs(t *testing.T) {
 	if i < 0 || i+1 >= len(got) {
 		t.Fatalf("RsyncArgs lacks -e: %q", got)
 	}
-	wantSSH := "ssh -F /dev/null -i /etc/bunhost-backup/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/bunhost-backup/known_hosts -o ServerAliveInterval=30 -o ServerAliveCountMax=4"
+	wantSSH := "ssh -F /dev/null -i /etc/back-things-up/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/back-things-up/known_hosts -o ServerAliveInterval=30 -o ServerAliveCountMax=4"
 	if got[i+1] != wantSSH {
 		t.Errorf("-e %q, want %q", got[i+1], wantSSH)
 	}
-	if tail := got[len(got)-2:]; !slices.Equal(tail, []string{"bunhost-backup@bunhost.example:", "/s/mirror/"}) {
+	if tail := got[len(got)-2:]; !slices.Equal(tail, []string{"back-things-up@server.example:", "/s/mirror/"}) {
 		t.Errorf("RsyncArgs ends with %q, want source then mirror", tail)
 	}
 }
@@ -91,7 +91,7 @@ func TestPrepareReportsSSHFailure(t *testing.T) {
 	dir := t.TempDir()
 	src := config.Source{
 		Host:           "127.0.0.1",
-		User:           "bunhost-backup",
+		User:           "back-things-up",
 		KeyFile:        filepath.Join(dir, "missing_key"),
 		KnownHostsFile: filepath.Join(dir, "known_hosts"),
 	}
@@ -252,7 +252,7 @@ func fakeSystemctlThen(t *testing.T, state, output, then string) {
 	t.Helper()
 	bin := t.TempDir()
 	script := "#!/bin/sh\n" +
-		"[ \"$*\" = 'start bunhost-backup-pull.service' ] || { echo \"unexpected args: $*\" >&2; exit 99; }\n" +
+		"[ \"$*\" = 'start back-things-up-pull.service' ] || { echo \"unexpected args: $*\" >&2; exit 99; }\n" +
 		"cat > \"$FAKE_PULL_LOG\" <<'EOF'\n" + output + "EOF\n" +
 		then
 	if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(script), 0o755); err != nil {

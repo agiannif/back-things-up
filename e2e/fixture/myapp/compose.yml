@@ -1,4 +1,4 @@
-# Stand-in for the web-hosting compose project, used by the bunhost-backup ITs.
+# Stand-in for the myapp compose project, used by the back-things-up ITs.
 # writer keeps a SQLite database busy; stateless has no state at all.
 services:
   writer:

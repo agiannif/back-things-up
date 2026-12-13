@@ -1,5 +1,5 @@
 [Unit]
-Description=Weekly bunhost-backup repository check
+Description=Weekly back-things-up repository check
 
 [Timer]
 OnCalendar=Sun *-*-* 05:00:00

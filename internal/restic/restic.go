@@ -1,4 +1,4 @@
-// Package restic wraps the restic CLI for the operations bunhost-backup needs.
+// Package restic wraps the restic CLI for the operations back-things-up needs.
 package restic
 
 import (
@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/agiannif/bunhost-backup/internal/cmdrun"
-	"github.com/agiannif/bunhost-backup/internal/config"
+	"github.com/agiannif/back-things-up/internal/cmdrun"
+	"github.com/agiannif/back-things-up/internal/config"
 )
 
 // exitRepoMissing is restic's exit code when the repository does not exist.

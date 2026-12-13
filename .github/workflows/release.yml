@@ -21,7 +21,7 @@ jobs:
 
       # make test checks for the Makefile's REQUIRED_TOOLS (podman is only for the ITs,
       # which CI doesn't run). Ubuntu's apt restic is too old (exit code 10 needs >= 0.17), so restic comes from
-      # its release, pinned and checked like install.sh does on bunpi.
+      # its release, pinned and checked like install.sh does on the Pi.
       - name: Install test tools
         env:
           RESTIC_VERSION: 0.20.0
@@ -45,7 +45,7 @@ jobs:
         run: make dist
 
       # install.sh downloads the binary, config example and units from the release.
-      # setup.sh fetches the bunhost scripts by tag from the repo, so they are not attached
+      # setup.sh fetches the server scripts by tag from the repo, so they are not attached
       # (both deployment dirs also have an uninstall.sh, which would collide here).
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

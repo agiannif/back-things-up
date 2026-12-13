@@ -28,7 +28,7 @@
         "Parent": "sha256:e00b90e6b2bc5aea5557c1242c5adb32b33f02b7a3de32cdd08dadcc28bf0f84",
         "RepoDigests": [],
         "RepoTags": [
-            "web-hosting-app:latest"
+            "myapp-app:latest"
         ],
         "RootFS": {
             "Layers": [

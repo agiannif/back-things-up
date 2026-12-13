@@ -1,4 +1,4 @@
-// Package config loads and validates the bunhost-backup config file.
+// Package config loads and validates the back-things-up config file.
 package config
 
 import (
@@ -11,7 +11,7 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-const defaultPath = "/etc/bunhost-backup/config.toml"
+const defaultPath = "/etc/back-things-up/config.toml"
 
 type Config struct {
 	Source     Source     `toml:"source"`
@@ -41,14 +41,14 @@ type Retention struct {
 	Yearly  int `toml:"yearly"`
 }
 
-// MirrorDir is where the pull mirrors bunhost's staging dir and what each snapshot holds.
+// MirrorDir is where the pull mirrors the server's staging dir and what each snapshot holds.
 func (c Config) MirrorDir() string {
 	return filepath.Join(c.StateDir, "mirror")
 }
 
-// Path returns the config file location: $BUNHOST_BACKUP_CONFIG or the default.
+// Path returns the config file location: $BACK_THINGS_UP_CONFIG or the default.
 func Path() string {
-	if p := os.Getenv("BUNHOST_BACKUP_CONFIG"); p != "" {
+	if p := os.Getenv("BACK_THINGS_UP_CONFIG"); p != "" {
 		return p
 	}
 	return defaultPath
@@ -60,14 +60,14 @@ func Load(path string) (Config, error) {
 	// are present; an explicit retention 0 stays 0 and is validated below.
 	cfg := Config{
 		Source: Source{
-			User:           "bunhost-backup",
-			KeyFile:        "/etc/bunhost-backup/id_ed25519",
-			KnownHostsFile: "/etc/bunhost-backup/known_hosts",
+			User:           "back-things-up",
+			KeyFile:        "/etc/back-things-up/id_ed25519",
+			KnownHostsFile: "/etc/back-things-up/known_hosts",
 		},
-		Repository: Repository{PasswordFile: "/etc/bunhost-backup/restic-password"},
+		Repository: Repository{PasswordFile: "/etc/back-things-up/restic-password"},
 		Retention:  Retention{Daily: 7, Weekly: 4, Monthly: 12, Yearly: 5},
-		StateDir:   "/var/lib/bunhost-backup",
-		ResticPath: "/usr/local/lib/bunhost-backup/restic",
+		StateDir:   "/var/lib/back-things-up",
+		ResticPath: "/usr/local/lib/back-things-up/restic",
 	}
 	md, err := toml.DecodeFile(path, &cfg)
 	if err != nil {

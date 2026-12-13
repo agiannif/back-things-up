@@ -1,4 +1,4 @@
-module github.com/agiannif/bunhost-backup
+module github.com/agiannif/back-things-up
 
 go 1.27.4
 

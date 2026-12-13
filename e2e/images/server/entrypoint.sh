@@ -1,5 +1,5 @@
 #!/bin/sh
-# Entrypoint for the fake bunhost: starts dockerd in the background, waits until it
+# Entrypoint for the fake server: starts dockerd in the background, waits until it
 # answers, then runs sshd in the foreground as the container's main process.
 set -eu
 

@@ -1,10 +1,11 @@
 [source]
-host = "bunhost.example"        # ssh target, user is "bunhost-backup"
-excludes = ["binds/**/data/asoftfacade/ghost/logs/"]
+host = "server.example.com"     # ssh target, user is "back-things-up"
+# rsync patterns relative to the staging dir, e.g. "binds/**/logs/"
+excludes = []
 
 [repository]
-location = "/var/lib/bunhost-backup/repo"   # phase 2: change to the NAS
-password_file = "/etc/bunhost-backup/restic-password"
+location = "/var/lib/back-things-up/repo"   # phase 2: point at the off-site copy
+password_file = "/etc/back-things-up/restic-password"
 
 [retention]
 daily = 7

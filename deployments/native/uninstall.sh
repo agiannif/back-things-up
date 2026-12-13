@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Removes bunhost-backup from bunpi: the timers, units, binary, and restic.
+# Removes back-things-up from the Pi: the timers, units, binary, and restic.
 #
 #   sudo bash uninstall.sh            keeps the config, key, restic password, and repository
 #   sudo bash uninstall.sh --purge    also deletes them, and with them the backups
 set -euo pipefail
 
-INSTALL_PATH="/usr/local/bin/bunhost-backup"
-RESTIC_DIR="/usr/local/lib/bunhost-backup"
-CONFIG_DIR="/etc/bunhost-backup"
-STATE_DIR="/var/lib/bunhost-backup"
+INSTALL_PATH="/usr/local/bin/btu"
+RESTIC_DIR="/usr/local/lib/back-things-up"
+CONFIG_DIR="/etc/back-things-up"
+STATE_DIR="/var/lib/back-things-up"
 SYSTEMD_DIR="/etc/systemd/system"
 # Timers first, so none starts a service once it is stopped.
-UNITS=(bunhost-backup.timer bunhost-backup-check.timer bunhost-backup.service
-    bunhost-backup-check.service bunhost-backup-pull.service)
+UNITS=(back-things-up.timer back-things-up-check.timer back-things-up.service
+    back-things-up-check.service back-things-up-pull.service)
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "error: must be run as root (use sudo)" >&2
@@ -70,7 +70,7 @@ if [ "$purge" = true ]; then
 fi
 
 echo ""
-echo "bunhost-backup has been uninstalled."
+echo "back-things-up has been uninstalled."
 if [ "$purge" = false ] && { [ -d "$CONFIG_DIR" ] || [ -d "$STATE_DIR" ]; }; then
     echo ""
     echo "Kept $CONFIG_DIR and $STATE_DIR: the restic repository, its password, the ssh"

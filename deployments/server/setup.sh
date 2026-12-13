@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Sets up bunhost so bunpi can pull backups over ssh with one restricted key.
+# Sets up the server so the Pi can pull backups over ssh with one restricted key.
 # Safe to re-run: it updates the scripts and replaces the key.
 #
 # From a tagged release:
-#   curl -fsSL https://raw.githubusercontent.com/agiannif/bunhost-backup/<tag>/deployments/bunhost/setup.sh \
-#       | sudo VERSION=<tag> bash -s -- "<bunpi public key>"
+#   curl -fsSL https://raw.githubusercontent.com/agiannif/back-things-up/<tag>/deployments/server/setup.sh \
+#       | sudo VERSION=<tag> bash -s -- "<Pi public key>"
 #
 # From local files (what the integration tests do):
-#   sudo SCRIPT_DIR=deployments/bunhost bash deployments/bunhost/setup.sh "<bunpi public key>"
+#   sudo SCRIPT_DIR=deployments/server bash deployments/server/setup.sh "<Pi public key>"
 #
 # It never installs system packages; it lists missing prerequisites and stops.
 set -euo pipefail
 
-GITHUB_REPO="agiannif/bunhost-backup"
-BACKUP_USER="bunhost-backup"
+GITHUB_REPO="agiannif/back-things-up"
+BACKUP_USER="back-things-up"
 BACKUP_HOME="/home/$BACKUP_USER"
-GATE_PATH="/usr/local/sbin/bunhost-backup-gate"
-PREPARE_PATH="/usr/local/sbin/bunhost-backup-prepare"
-SUDOERS_FILE="/etc/sudoers.d/bunhost-backup"
-STATE_DIR="/var/lib/bunhost-backup"
+GATE_PATH="/usr/local/sbin/back-things-up-gate"
+PREPARE_PATH="/usr/local/sbin/back-things-up-prepare"
+SUDOERS_FILE="/etc/sudoers.d/back-things-up"
+STATE_DIR="/var/lib/back-things-up"
 STAGING_DIR="$STATE_DIR/staging"
 # The sudoers rule names rrsync by absolute path, so it has to be exactly here.
 RRSYNC="/usr/bin/rrsync"
@@ -31,7 +31,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 if [ "$#" -ne 1 ]; then
-    echo "usage: setup.sh \"<bunpi public key>\"" >&2
+    echo "usage: setup.sh \"<Pi public key>\"" >&2
     exit 1
 fi
 PUBKEY="$1"
@@ -80,8 +80,8 @@ if [ -z "${SCRIPT_DIR:-}" ]; then
         exit 1
     fi
     SCRIPT_DIR="$WORK_DIR"
-    base_url="https://raw.githubusercontent.com/$GITHUB_REPO/$VERSION/deployments/bunhost"
-    echo "Downloading bunhost-backup scripts $VERSION..."
+    base_url="https://raw.githubusercontent.com/$GITHUB_REPO/$VERSION/deployments/server"
+    echo "Downloading back-things-up scripts $VERSION..."
     curl -fsSL "$base_url/prepare.sh" -o "$SCRIPT_DIR/prepare.sh"
     curl -fsSL "$base_url/gate.sh" -o "$SCRIPT_DIR/gate.sh"
 fi
@@ -113,7 +113,7 @@ usermod --password '*' "$BACKUP_USER"
 
 # prepare takes no arguments ("" forbids them); rrsync's arguments are pinned.
 cat > "$WORK_DIR/sudoers" << EOF
-# Managed by bunhost-backup setup.sh.
+# Managed by back-things-up setup.sh.
 Defaults:$BACKUP_USER env_keep += "SSH_ORIGINAL_COMMAND"
 $BACKUP_USER ALL=(root) NOPASSWD: $PREPARE_PATH "", $RRSYNC -ro $STAGING_DIR
 EOF
@@ -140,11 +140,11 @@ install -d -m 0700 -o root -g root "$STAGING_DIR"
 # ---- next step --------------------------------------------------------------
 
 echo ""
-echo "bunhost-backup is set up on this host."
+echo "back-things-up is set up on this host."
 echo ""
-echo "Next step: on bunpi, pin this host's ssh key:"
+echo "Next step: on the Pi, pin this host's ssh key:"
 echo ""
-echo "  ssh-keyscan -t ed25519 <this host> | sudo tee /etc/bunhost-backup/known_hosts"
+echo "  ssh-keyscan -t ed25519 <this host> | sudo tee /etc/back-things-up/known_hosts"
 if [ -f /etc/ssh/ssh_host_ed25519_key.pub ]; then
     echo ""
     echo "and check that its fingerprint matches this host's:"

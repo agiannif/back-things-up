@@ -34,13 +34,13 @@ func findContainer(t *testing.T, m Manifest, service string) Container {
 func TestLoadFixture(t *testing.T) {
 	m := loadFixture(t)
 
-	if m.Compose.Project != "web-hosting" {
+	if m.Compose.Project != "myapp" {
 		t.Errorf("project = %q", m.Compose.Project)
 	}
-	if m.Compose.WorkingDir != "/home/xa/projects/web-hosting" {
+	if m.Compose.WorkingDir != "/home/deploy/projects/myapp" {
 		t.Errorf("working dir = %q", m.Compose.WorkingDir)
 	}
-	wantFiles := []string{"/home/xa/projects/web-hosting/compose.yml"}
+	wantFiles := []string{"/home/deploy/projects/myapp/compose.yml"}
 	if !reflect.DeepEqual(m.Compose.ConfigFiles, wantFiles) {
 		t.Errorf("config files = %v, want %v", m.Compose.ConfigFiles, wantFiles)
 	}
@@ -49,7 +49,7 @@ func TestLoadFixture(t *testing.T) {
 	}
 
 	web := findContainer(t, m, "web")
-	if web.Name != "web-hosting-web-1" {
+	if web.Name != "myapp-web-1" {
 		t.Errorf("name = %q", web.Name)
 	}
 	if web.Image != "busybox:1.36" {
@@ -63,17 +63,17 @@ func TestLoadFixture(t *testing.T) {
 		t.Errorf("digest = %q, want %q", web.ImageDigest, wantDigest)
 	}
 	wantMounts := []Mount{
-		{Type: "bind", Source: "/home/xa/projects/web-hosting/data/site", Destination: "/srv"},
-		{Type: "volume", Source: "/var/lib/docker/volumes/web-hosting_webdata/_data", Destination: "/var/data", Name: "web-hosting_webdata"},
+		{Type: "bind", Source: "/home/deploy/projects/myapp/data/site", Destination: "/srv"},
+		{Type: "volume", Source: "/var/lib/docker/volumes/myapp_webdata/_data", Destination: "/var/data", Name: "myapp_webdata"},
 	}
 	if !reflect.DeepEqual(web.Mounts, wantMounts) {
 		t.Errorf("mounts = %+v, want %+v", web.Mounts, wantMounts)
 	}
 
-	if !reflect.DeepEqual(m.Volumes, []Volume{{Name: "web-hosting_webdata"}}) {
+	if !reflect.DeepEqual(m.Volumes, []Volume{{Name: "myapp_webdata"}}) {
 		t.Errorf("volumes = %+v", m.Volumes)
 	}
-	wantSQLite := []string{"binds/home/xa/projects/web-hosting/data/site/app.db"}
+	wantSQLite := []string{"binds/home/deploy/projects/myapp/data/site/app.db"}
 	if !reflect.DeepEqual(m.SQLite, wantSQLite) {
 		t.Errorf("sqlite = %v, want %v", m.SQLite, wantSQLite)
 	}
@@ -94,10 +94,10 @@ func TestLoadGitInfo(t *testing.T) {
 	if len(m.Compose.GitCommit) != 40 {
 		t.Errorf("git commit = %q", m.Compose.GitCommit)
 	}
-	if m.Compose.GitRemote != "https://example.invalid/web-hosting.git" {
+	if m.Compose.GitRemote != "https://example.invalid/myapp.git" {
 		t.Errorf("git remote = %q", m.Compose.GitRemote)
 	}
-	if m.Host != "bunhost" {
+	if m.Host != "server" {
 		t.Errorf("host = %q", m.Host)
 	}
 	want := time.Date(2026, 12, 13, 4, 0, 12, 0, time.UTC)
@@ -151,8 +151,8 @@ func TestLoadSplitsConfigFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const one = `"com.docker.compose.project.config_files": "/home/xa/projects/web-hosting/compose.yml"`
-	const two = `"com.docker.compose.project.config_files": "/home/xa/projects/web-hosting/compose.yml,/home/xa/projects/web-hosting/override.yml"`
+	const one = `"com.docker.compose.project.config_files": "/home/deploy/projects/myapp/compose.yml"`
+	const two = `"com.docker.compose.project.config_files": "/home/deploy/projects/myapp/compose.yml,/home/deploy/projects/myapp/override.yml"`
 	if !strings.Contains(string(data), one) {
 		t.Fatal("fixture lacks config_files label")
 	}
@@ -163,7 +163,7 @@ func TestLoadSplitsConfigFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"/home/xa/projects/web-hosting/compose.yml", "/home/xa/projects/web-hosting/override.yml"}
+	want := []string{"/home/deploy/projects/myapp/compose.yml", "/home/deploy/projects/myapp/override.yml"}
 	if !reflect.DeepEqual(m.Compose.ConfigFiles, want) {
 		t.Errorf("config files = %v, want %v", m.Compose.ConfigFiles, want)
 	}
@@ -255,7 +255,7 @@ func TestLoadMissingMeta(t *testing.T) {
 	}
 }
 
-// The mirror holds whatever bunhost sent, so its meta files may be planted symlinks.
+// The mirror holds whatever the server sent, so its meta files may be planted symlinks.
 func TestLoadRefusesSymlinkedMeta(t *testing.T) {
 	root := copyFixture(t)
 	secret := filepath.Join(t.TempDir(), "secret")

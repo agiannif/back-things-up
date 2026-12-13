@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Installs or upgrades bunhost-backup on bunpi: the binary, a pinned restic, the systemd
+# Installs or upgrades back-things-up on the Pi: the binary, a pinned restic, the systemd
 # units, and (first install only) the config, ssh key, and restic password.
 #
 # From a GitHub release, fetching this script from the same tag it installs:
-#   curl -fsSL https://raw.githubusercontent.com/agiannif/bunhost-backup/<tag>/deployments/native/install.sh | sudo VERSION=<tag> bash
+#   curl -fsSL https://raw.githubusercontent.com/agiannif/back-things-up/<tag>/deployments/native/install.sh | sudo VERSION=<tag> bash
 # Without VERSION it installs the latest release.
 #
 # From local files (what the integration tests do):
-#   sudo BINARY=./bunhost-backup CONFIG_EXAMPLE=deployments/native/config.example.toml \
+#   sudo BINARY=./btu CONFIG_EXAMPLE=deployments/native/config.example.toml \
 #       UNIT_DIR=deployments/native RESTIC_BINARY=/path/to/restic bash deployments/native/install.sh
 #
-# The timers are enabled only once the config names bunhost and its host key is pinned;
+# The timers are enabled only once the config names the server and its host key is pinned;
 # until then it prints the next steps. It never overwrites the config, key, or password,
 # and it never installs system packages: it lists missing prerequisites and stops.
 set -euo pipefail
@@ -18,22 +18,22 @@ set -euo pipefail
 # Upgrading restic = bumping this and re-running install.
 RESTIC_VERSION="0.20.0"
 
-GITHUB_REPO="agiannif/bunhost-backup"
-INSTALL_PATH="/usr/local/bin/bunhost-backup"
-RESTIC_DIR="/usr/local/lib/bunhost-backup"
+GITHUB_REPO="agiannif/back-things-up"
+INSTALL_PATH="/usr/local/bin/btu"
+RESTIC_DIR="/usr/local/lib/back-things-up"
 RESTIC_PATH="$RESTIC_DIR/restic"
-CONFIG_DIR="/etc/bunhost-backup"
+CONFIG_DIR="/etc/back-things-up"
 CONFIG_FILE="$CONFIG_DIR/config.toml"
 KEY_FILE="$CONFIG_DIR/id_ed25519"
 KNOWN_HOSTS="$CONFIG_DIR/known_hosts"
 PASSWORD_FILE="$CONFIG_DIR/restic-password"
-# Root-only: the mirror can hold setuid files from bunhost.
-STATE_DIR="/var/lib/bunhost-backup"
+# Root-only: the mirror can hold setuid files from the server.
+STATE_DIR="/var/lib/back-things-up"
 SYSTEMD_DIR="/etc/systemd/system"
-EXAMPLE_HOST="bunhost.example"
-UNITS=(bunhost-backup.service bunhost-backup.timer bunhost-backup-check.service
-    bunhost-backup-check.timer bunhost-backup-pull.service)
-TIMERS=(bunhost-backup.timer bunhost-backup-check.timer)
+EXAMPLE_HOST="server.example.com"
+UNITS=(back-things-up.service back-things-up.timer back-things-up-check.service
+    back-things-up-check.timer back-things-up-pull.service)
+TIMERS=(back-things-up.timer back-things-up-check.timer)
 
 # ---- prereqs ----------------------------------------------------------------
 
@@ -94,10 +94,10 @@ if [ "$download_release" = true ]; then
     fi
     release_url="https://github.com/$GITHUB_REPO/releases/download/$VERSION"
     ARCH=$(arch)
-    echo "Downloading bunhost-backup $VERSION ($ARCH)..."
+    echo "Downloading back-things-up $VERSION ($ARCH)..."
     if [ -z "${BINARY:-}" ]; then
-        BINARY="$WORK_DIR/bunhost-backup"
-        curl -fsSL "$release_url/bunhost-backup_linux_$ARCH" -o "$BINARY"
+        BINARY="$WORK_DIR/btu"
+        curl -fsSL "$release_url/btu_linux_$ARCH" -o "$BINARY"
     fi
     if [ -z "${CONFIG_EXAMPLE:-}" ]; then
         CONFIG_EXAMPLE="$WORK_DIR/config.example.toml"
@@ -167,7 +167,7 @@ if [ ! -f "$CONFIG_FILE" ]; then
 fi
 
 if [ ! -f "$KEY_FILE" ]; then
-    ssh-keygen -t ed25519 -N "" -C bunpi-bunhost-backup -f "$KEY_FILE" >/dev/null
+    ssh-keygen -t ed25519 -N "" -C back-things-up -f "$KEY_FILE" >/dev/null
     echo "Generated ssh key $KEY_FILE"
 fi
 
@@ -191,41 +191,41 @@ host=$(sed -n 's/^host *= *"\([^"]*\)".*/\1/p' "$CONFIG_FILE" | head -n 1)
 echo ""
 if [ -n "$host" ] && [ "$host" != "$EXAMPLE_HOST" ] && [ -s "$KNOWN_HOSTS" ]; then
     systemctl --quiet enable --now "${TIMERS[@]}"
-    echo "bunhost-backup is installed and its timers are enabled."
+    echo "back-things-up is installed and its timers are enabled."
     echo ""
-    echo "  Status:    sudo bunhost-backup status"
-    echo "  Back up:   sudo systemctl start bunhost-backup.service"
-    echo "  Timers:    systemctl list-timers 'bunhost-backup*'"
+    echo "  Status:    sudo btu status"
+    echo "  Back up:   sudo systemctl start back-things-up.service"
+    echo "  Timers:    systemctl list-timers 'back-things-up*'"
     exit 0
 fi
 
 if [ -z "$host" ] || [ "$host" = "$EXAMPLE_HOST" ]; then
-    target="<bunhost>"
+    target="<server>"
 else
     target="$host"
 fi
 tag="${VERSION:-<tag>}"
 pubkey=$(cat "$KEY_FILE.pub")
 
-echo "bunhost-backup is installed; its timers are not enabled yet. Next steps:"
+echo "back-things-up is installed; its timers are not enabled yet. Next steps:"
 echo ""
-echo "  1. On bunhost, set up the backup user with this bunpi's public key:"
+echo "  1. On the server, set up the backup user with this Pi's public key:"
 echo ""
 echo "       $pubkey"
 echo ""
-echo "     curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPO/$tag/deployments/bunhost/setup.sh \\"
+echo "     curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPO/$tag/deployments/server/setup.sh \\"
 echo "         | sudo VERSION=$tag bash -s -- \"$pubkey\""
 echo ""
-echo "  2. Pin bunhost's ssh host key:"
+echo "  2. Pin the server's ssh host key:"
 echo ""
 echo "       sudo sh -c 'ssh-keyscan -t ed25519 $target > $KNOWN_HOSTS'"
 echo "       sudo ssh-keygen -lf $KNOWN_HOSTS"
 echo ""
-echo "     and check that the fingerprint matches what bunhost prints for:"
+echo "     and check that the fingerprint matches what the server prints for:"
 echo ""
 echo "       ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
 echo ""
-echo "  3. Set host in $CONFIG_FILE to bunhost's address."
+echo "  3. Set host in $CONFIG_FILE to the server's address."
 echo ""
 echo "  4. Save the restic password in your password manager. Without it the backups"
 echo "     cannot be read:"

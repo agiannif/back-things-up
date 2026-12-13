@@ -1,5 +1,5 @@
-// Package pull triggers prepare on bunhost and rsyncs its staging dir into the local
-// mirror, inside a sandbox that keeps bunhost away from the restic repository.
+// Package pull triggers prepare on the server and rsyncs its staging dir into the local
+// mirror, inside a sandbox that keeps the server away from the restic repository.
 package pull
 
 import (
@@ -12,17 +12,17 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/agiannif/bunhost-backup/internal/cmdrun"
-	"github.com/agiannif/bunhost-backup/internal/config"
-	"github.com/agiannif/bunhost-backup/internal/safefile"
+	"github.com/agiannif/back-things-up/internal/cmdrun"
+	"github.com/agiannif/back-things-up/internal/config"
+	"github.com/agiannif/back-things-up/internal/safefile"
 )
 
-const unit = "bunhost-backup-pull.service"
+const unit = "back-things-up-pull.service"
 
 // maxPullOutput caps how much of the pull unit's output a run copies into its log.
 const maxPullOutput = 64 << 10
 
-// SSHArgs returns the ssh options for reaching bunhost: only the configured key and
+// SSHArgs returns the ssh options for reaching the server: only the configured key and
 // pinned host key, never a prompt, and keepalives so a dead connection ends in about
 // two minutes instead of hanging the run until its unit times out.
 func SSHArgs(src config.Source) []string {
@@ -41,13 +41,13 @@ func destination(src config.Source) string {
 	return src.User + "@" + src.Host
 }
 
-// Prepare runs prepare on bunhost, which rebuilds its staging dir.
+// Prepare runs prepare on the server, which rebuilds its staging dir.
 func Prepare(ctx context.Context, log io.Writer, src config.Source) error {
 	args := append(SSHArgs(src), destination(src), "prepare")
 	return cmdrun.Run(ctx, log, "ssh", args...)
 }
 
-// RsyncArgs returns the rsync arguments that mirror bunhost's staging dir into mirror.
+// RsyncArgs returns the rsync arguments that mirror the server's staging dir into mirror.
 func RsyncArgs(src config.Source, mirror string) []string {
 	args := []string{"-a", "--delete", "--delete-excluded", "--numeric-ids", "--no-devices", "--no-specials",
 		"--timeout=600", "-e", rsyncShellCommand("ssh", SSHArgs(src))}
@@ -78,7 +78,7 @@ func quoteRsyncArg(s string) string {
 
 // VerifySandbox fails if the restic password can be read, or if a repository's config
 // can be read or a file created in it: systemd silently skips protections it cannot
-// apply, so the pull unit checks them itself before talking to bunhost. It probes
+// apply, so the pull unit checks them itself before talking to the server. It probes
 // <state>/repo, which the unit hides, and the configured repository when that is a
 // different local path, which the unit does not know about.
 func VerifySandbox(cfg config.Config) error {
@@ -137,7 +137,7 @@ func creatable(dir string) bool {
 	return true
 }
 
-// Pull checks the sandbox, then mirrors bunhost's staging dir into <state>/mirror. It
+// Pull checks the sandbox, then mirrors the server's staging dir into <state>/mirror. It
 // runs inside the pull unit.
 func Pull(ctx context.Context, log io.Writer, cfg config.Config) error {
 	if err := VerifySandbox(cfg); err != nil {

@@ -1,0 +1,16 @@
+# Checks the restic repository; started by back-things-up-check.timer.
+[Unit]
+Description=back-things-up repository check
+After=time-sync.target
+Wants=time-sync.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/btu check
+TimeoutStartSec=4h
+Environment=BACK_THINGS_UP_CONFIG=/etc/back-things-up/config.toml
+ProtectSystem=strict
+ReadWritePaths=/var/lib/back-things-up
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

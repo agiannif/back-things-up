@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agiannif/bunhost-backup/internal/runlog"
-	"github.com/agiannif/bunhost-backup/internal/status"
+	"github.com/agiannif/back-things-up/internal/runlog"
+	"github.com/agiannif/back-things-up/internal/status"
 )
 
 func runCapture(args ...string) (code int, stdout, stderr string) {
@@ -57,14 +57,14 @@ func TestNoArgs(t *testing.T) {
 
 func TestHelpMarksPullAsUnitOnly(t *testing.T) {
 	_, stdout, _ := runCapture("--help")
-	if !strings.Contains(stdout, "pull") || !strings.Contains(stdout, "used by bunhost-backup-pull.service") {
+	if !strings.Contains(stdout, "pull") || !strings.Contains(stdout, "used by back-things-up-pull.service") {
 		t.Errorf("help output lacks pull marked as used by the unit:\n%s", stdout)
 	}
 }
 
 func TestPullFailsWithoutConfig(t *testing.T) {
 	missing := t.TempDir() + "/config.toml"
-	t.Setenv("BUNHOST_BACKUP_CONFIG", missing)
+	t.Setenv("BACK_THINGS_UP_CONFIG", missing)
 	code, _, stderr := runCapture("pull")
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1", code)
@@ -75,7 +75,7 @@ func TestPullFailsWithoutConfig(t *testing.T) {
 }
 
 // writeConfig writes a config whose state dir and repository are fresh temp dirs and
-// whose bunhost cannot be reached, and points BUNHOST_BACKUP_CONFIG at it.
+// whose the server cannot be reached, and points BACK_THINGS_UP_CONFIG at it.
 func writeConfig(t *testing.T) (stateDir string) {
 	t.Helper()
 	bin, err := exec.LookPath("restic")
@@ -109,7 +109,7 @@ password_file = %q
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("BUNHOST_BACKUP_CONFIG", path)
+	t.Setenv("BACK_THINGS_UP_CONFIG", path)
 	return stateDir
 }
 
@@ -160,7 +160,7 @@ func TestRunFailureRecordedKeepsLastCheck(t *testing.T) {
 	}
 	code, stdout, _ := runCapture("run")
 	if code != 1 {
-		t.Fatalf("run against an unreachable bunhost exit %d, want 1", code)
+		t.Fatalf("run against an unreachable server exit %d, want 1", code)
 	}
 	if !strings.Contains(stdout, "== prepare\n") || !strings.Contains(stdout, "run FAILED: prepare: ") {
 		t.Errorf("run stdout lacks the failed prepare step:\n%s", stdout)
@@ -265,7 +265,7 @@ esac
 // TestKilledRunShowsUnfinished kills run and check while restic is busy, the way a
 // timeout or OOM kill would, and checks status no longer shows the earlier success.
 func TestKilledRunShowsUnfinished(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "bunhost-backup")
+	bin := filepath.Join(t.TempDir(), "btu")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
@@ -323,7 +323,7 @@ func TestKilledRunShowsUnfinished(t *testing.T) {
 func TestRestoreUsage(t *testing.T) {
 	for _, args := range [][]string{{"restore"}, {"restore", "abc"}, {"restore", "abc", "host", "extra"}} {
 		code, _, stderr := runCapture(args...)
-		if code != 2 || !strings.Contains(stderr, "usage: bunhost-backup restore <snapshot> <ssh-target>") {
+		if code != 2 || !strings.Contains(stderr, "usage: btu restore <snapshot> <ssh-target>") {
 			t.Errorf("%q = exit %d stderr %q, want exit 2 and restore usage", args, code, stderr)
 		}
 	}

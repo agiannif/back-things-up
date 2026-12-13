@@ -10,22 +10,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agiannif/bunhost-backup/internal/manifest"
+	"github.com/agiannif/back-things-up/internal/manifest"
 )
 
 const (
-	certsVolume  = "web-hosting_certs"
+	certsVolume  = "myapp_certs"
 	writerDBPath = FixtureDir + "/data/writer/app.db"
 )
 
-// connectTarget makes target a fresh host Anthony restores to: a user tester with
-// passwordless sudo whose authorized_keys holds a new key of bunpi's root. bunpi's root
+// connectTarget makes target a fresh host the operator restores to: a user tester with
+// passwordless sudo whose authorized_keys holds a new key of the Pi's root. The Pi's root
 // ssh config accepts target's host key on first use; the restore command itself never
 // weakens host key checking.
-func connectTarget(t *testing.T, bunpi, target Container) {
+func connectTarget(t *testing.T, pi, target Container) {
 	t.Helper()
-	pubkey := generateKey(t, bunpi, "/root/.ssh/id_ed25519", "anthony")
-	bunpi.MustExec(t, "sh", "-c", `cat > /root/.ssh/config <<'EOF'
+	pubkey := generateKey(t, pi, "/root/.ssh/id_ed25519", "operator")
+	pi.MustExec(t, "sh", "-c", `cat > /root/.ssh/config <<'EOF'
 Host target
     StrictHostKeyChecking accept-new
     BatchMode yes
@@ -38,12 +38,12 @@ EOF`)
 		"/home/tester/.ssh/authorized_keys", pubkey)
 }
 
-// mirrorRows counts the ticks rows in a database in bunpi's mirror, which holds what the
-// last run's snapshot holds. bunpi has no sqlite3, so the copy is read here.
-func mirrorRows(t *testing.T, bunpi Container, rel string) int {
+// mirrorRows counts the ticks rows in a database in the Pi's mirror, which holds what the
+// last run's snapshot holds. The Pi has no sqlite3, so the copy is read here.
+func mirrorRows(t *testing.T, pi Container, rel string) int {
 	t.Helper()
 	local := filepath.Join(t.TempDir(), "app.db")
-	bunpi.CopyOut(t, bunpiStateDir+"/mirror/"+rel, local)
+	pi.CopyOut(t, piStateDir+"/mirror/"+rel, local)
 	out, err := exec.Command("sqlite3", local, "SELECT count(*) FROM ticks").CombinedOutput()
 	if err != nil {
 		t.Fatalf("sqlite3 %s: %v\n%s", rel, err, out)
@@ -76,7 +76,7 @@ func checkDB(t *testing.T, c Container, db string, minRows int) {
 // movedAside lists the .pre-restore-* paths on target where restore moves things.
 func movedAside(t *testing.T, target Container) string {
 	t.Helper()
-	return target.MustExec(t, "find", "/home/xa/projects", "/var/lib/docker/volumes",
+	return target.MustExec(t, "find", "/home/deploy/projects", "/var/lib/docker/volumes",
 		"-maxdepth", "2", "-name", "*.pre-restore-*")
 }
 
@@ -85,18 +85,18 @@ func movedAside(t *testing.T, target Container) string {
 func TestRestore(t *testing.T) {
 	RequireImages(t)
 	net := NewNetwork(t)
-	bunhost := StartBunhost(t, net, "bunhost")
-	bunpi := StartBunpi(t, net, "bunpi")
-	target := StartBunhost(t, net, "target")
-	InstallBinary(t, bunpi)
-	SetupBunhost(t, bunhost, WriteConfig(t, bunpi, "bunhost"))
-	StartFixture(t, bunhost)
-	mustRun(t, bunpi)
-	connectTarget(t, bunpi, target)
+	server := StartServer(t, net, "server")
+	pi := StartPi(t, net, "pi")
+	target := StartServer(t, net, "target")
+	InstallBinary(t, pi)
+	SetupServer(t, server, WriteConfig(t, pi, "server"))
+	StartFixture(t, server)
+	mustRun(t, pi)
+	connectTarget(t, pi, target)
 
-	snapshotID := bunpiStatus(t, bunpi).LastRun.SnapshotID
+	snapshotID := piStatus(t, pi).LastRun.SnapshotID
 	var m manifest.Manifest
-	if err := json.Unmarshal([]byte(bunpi.MustExec(t, "cat", bunpiStateDir+"/mirror/manifest.json")), &m); err != nil {
+	if err := json.Unmarshal([]byte(pi.MustExec(t, "cat", piStateDir+"/mirror/manifest.json")), &m); err != nil {
 		t.Fatal(err)
 	}
 	var writerDigest string
@@ -105,11 +105,11 @@ func TestRestore(t *testing.T) {
 			writerDigest = c.ImageDigest
 		}
 	}
-	writerRows := mirrorRows(t, bunpi, "binds"+writerDBPath)
-	certsRows := mirrorRows(t, bunpi, "volumes/"+certsVolume+"/app.db")
+	writerRows := mirrorRows(t, pi, "binds"+writerDBPath)
+	certsRows := mirrorRows(t, pi, "volumes/"+certsVolume+"/app.db")
 	// restore asks for a yes before sending anything; the answer comes on stdin.
 	restore := func() (stdout, stderr string, code int) {
-		return bunpi.Exec(t, "sh", "-c", `echo yes | bunhost-backup restore "$0" "$1"`, snapshotID[:8], "tester@target")
+		return pi.Exec(t, "sh", "-c", `echo yes | btu restore "$0" "$1"`, snapshotID[:8], "tester@target")
 	}
 
 	t.Run("to fresh target", func(t *testing.T) {
@@ -118,7 +118,7 @@ func TestRestore(t *testing.T) {
 			t.Fatalf("restore = exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 		}
 		for _, want := range []string{
-			"Restore snapshot " + snapshotID[:8] + " of web-hosting (bunhost) to tester@target:\n",
+			"Restore snapshot " + snapshotID[:8] + " of myapp (server) to tester@target:\n",
 			"  bind:     " + FixtureDir + "\n",
 			"  volume:   " + certsVolume + "\n",
 			"  pinned:   writer " + writerDigest + "\n",
@@ -132,14 +132,14 @@ func TestRestore(t *testing.T) {
 				t.Errorf("restore output lacks %q:\n%s", want, stdout)
 			}
 		}
-		if leftover := bunpi.MustExec(t, "find", bunpiStateDir+"/restore", "-mindepth", "1", "-maxdepth", "1"); leftover != "" {
-			t.Errorf("restore left its temp dir on bunpi: %s", leftover)
+		if leftover := pi.MustExec(t, "find", piStateDir+"/restore", "-mindepth", "1", "-maxdepth", "1"); leftover != "" {
+			t.Errorf("restore left its temp dir on pi: %s", leftover)
 		}
-		if got := strings.TrimSpace(target.MustExec(t, "stat", "-c", "%a", "/home/tester/bunhost-restore-"+snapshotID[:8])); got != "700" {
+		if got := strings.TrimSpace(target.MustExec(t, "stat", "-c", "%a", "/home/tester/btu-restore-"+snapshotID[:8])); got != "700" {
 			t.Errorf("payload dir mode = %s, want 700", got)
 		}
 
-		AsXa(t, target, "docker", "compose", "up", "-d", "--quiet-pull")
+		AsOwner(t, target, "docker", "compose", "up", "-d", "--quiet-pull")
 		checkDB(t, target, writerDBPath, writerRows)
 		checkDB(t, target, FixtureCertsDB, certsRows)
 		for _, f := range []string{"data/writer/photo one.jpg", "data/writer/my album/a.txt", "data/writer/app.db"} {
@@ -150,16 +150,16 @@ func TestRestore(t *testing.T) {
 		if got := strings.TrimSpace(target.MustExec(t, "stat", "-c", "%u:%g", filepath.Dir(FixtureCertsDB))); got != "1000:1000" {
 			t.Errorf("certs volume owner = %s, want 1000:1000 as at backup time", got)
 		}
-		if got, want := target.MustExec(t, "cat", FixtureDir+"/.env"), bunhost.MustExec(t, "cat", FixtureDir+"/.env"); got != want {
+		if got, want := target.MustExec(t, "cat", FixtureDir+"/.env"), server.MustExec(t, "cat", FixtureDir+"/.env"); got != want {
 			t.Errorf(".env = %q, want %q", got, want)
 		}
-		if head := strings.TrimSpace(AsXa(t, target, "git", "rev-parse", "HEAD")); head != m.Compose.GitCommit {
+		if head := strings.TrimSpace(AsOwner(t, target, "git", "rev-parse", "HEAD")); head != m.Compose.GitCommit {
 			t.Errorf("HEAD = %s, want the recorded commit %s", head, m.Compose.GitCommit)
 		}
-		if porcelain := AsXa(t, target, "git", "status", "--porcelain"); !strings.Contains(porcelain, " M compose.yml\n") {
+		if porcelain := AsOwner(t, target, "git", "status", "--porcelain"); !strings.Contains(porcelain, " M compose.yml\n") {
 			t.Errorf("git status = %q, want the uncommitted compose.yml change", porcelain)
 		}
-		writer := strings.TrimSpace(AsXa(t, target, "docker", "compose", "ps", "-q", "writer"))
+		writer := strings.TrimSpace(AsOwner(t, target, "docker", "compose", "ps", "-q", "writer"))
 		if image := strings.TrimSpace(target.MustExec(t, "docker", "inspect", "-f", "{{.Config.Image}}", writer)); image != writerDigest {
 			t.Errorf("writer runs %q, want the pinned %q", image, writerDigest)
 		}
@@ -176,8 +176,8 @@ func TestRestore(t *testing.T) {
 	})
 
 	t.Run("moves existing aside", func(t *testing.T) {
-		AsXa(t, target, "docker", "compose", "down")
-		AsXa(t, target, "sh", "-c", "echo mine > marker")
+		AsOwner(t, target, "docker", "compose", "down")
+		AsOwner(t, target, "sh", "-c", "echo mine > marker")
 		stdout, stderr, code := restore()
 		if code != 0 || stderr != "" {
 			t.Fatalf("restore = exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
@@ -196,7 +196,7 @@ func TestRestore(t *testing.T) {
 		if _, _, code := target.Exec(t, "test", "-e", FixtureDir+"/marker"); code == 0 {
 			t.Error("marker still in the working dir, want it replaced by the snapshot's")
 		}
-		if got, want := target.MustExec(t, "cat", FixtureDir+"/compose.yml"), bunhost.MustExec(t, "cat", FixtureDir+"/compose.yml"); got != want {
+		if got, want := target.MustExec(t, "cat", FixtureDir+"/compose.yml"), server.MustExec(t, "cat", FixtureDir+"/compose.yml"); got != want {
 			t.Errorf("compose.yml = %q, want the snapshot's %q", got, want)
 		}
 		checkDB(t, target, FixtureCertsDB, certsRows)

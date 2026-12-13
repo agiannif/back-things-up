@@ -1,4 +1,4 @@
-# Fake bunhost: Ubuntu 24.04 with Docker CE from Docker's apt repo, like the real droplet.
+# Fake server: Ubuntu 24.04 with Docker CE from Docker's apt repo, like a typical cloud VM.
 # Run with --privileged; dockerd uses the vfs storage driver because overlay2 cannot
 # stack on the container's own overlay filesystem under rootless podman.
 FROM ubuntu:24.04
@@ -17,11 +17,11 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && test -x /usr/bin/rrsync
 
-# ubuntu:24.04 ships an "ubuntu" user at uid 1000; bunhost's fixture owner is xa (uid 1000).
+# ubuntu:24.04 ships an "ubuntu" user at uid 1000; the server's fixture owner is deploy (uid 1000).
 # The '*' password keeps the account unlocked for key-only ssh login.
 RUN userdel -r ubuntu \
- && useradd -m -u 1000 -G docker -s /bin/bash xa \
- && usermod -p '*' xa \
+ && useradd -m -u 1000 -G docker -s /bin/bash deploy \
+ && usermod -p '*' deploy \
  && mkdir -p /run/sshd
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

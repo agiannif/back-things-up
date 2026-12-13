@@ -1,4 +1,4 @@
-// Package restore puts a snapshot back on a host: it restores the snapshot on bunpi,
+// Package restore puts a snapshot back on a host: it restores the snapshot on the Pi,
 // streams it to the target over ssh as a tarball with apply.sh, and runs apply.sh there
 // as root.
 package restore
@@ -21,9 +21,9 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/agiannif/bunhost-backup/internal/cmdrun"
-	"github.com/agiannif/bunhost-backup/internal/manifest"
-	"github.com/agiannif/bunhost-backup/internal/restic"
+	"github.com/agiannif/back-things-up/internal/cmdrun"
+	"github.com/agiannif/back-things-up/internal/manifest"
+	"github.com/agiannif/back-things-up/internal/restic"
 )
 
 //go:embed apply.sh
@@ -101,7 +101,7 @@ func (p Plan) PlanFile() []byte {
 // change together.
 func (p Plan) Override() []byte {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Written by bunhost-backup restore from snapshot %s. Delete once upgrades are intentional again.\n", p.SnapshotID)
+	fmt.Fprintf(&b, "# Written by btu restore from snapshot %s. Delete once upgrades are intentional again.\n", p.SnapshotID)
 	b.WriteString("services:\n")
 	for _, pin := range p.Pins {
 		fmt.Fprintf(&b, "  %s:\n    image: %s\n", pin.Service, pin.Image)
@@ -354,7 +354,7 @@ func describe(out io.Writer, p Plan, host, target string) {
 	fmt.Fprint(out, "Type yes to continue: ")
 }
 
-// sshTTYFlag picks ssh -t when Anthony is at a terminal, so sudo on the target can
+// sshTTYFlag picks ssh -t when the operator is at a terminal, so sudo on the target can
 // prompt for a password, and -T otherwise.
 func sshTTYFlag(terminal bool) string {
 	if terminal {
@@ -371,8 +371,8 @@ func isTerminal(f *os.File) bool {
 
 // Run restores snapshotID to target: it restores the snapshot into a temp dir in the
 // restore dir beside mirrorPath (in the state dir, where only root can read, and hidden
-// from the pull unit, which handles bunhost's data), shows the plan and asks on in for
-// a yes, sends the payload to ~/bunhost-restore-<id> on target over ssh, and runs
+// from the pull unit, which handles the server's data), shows the plan and asks on in for
+// a yes, sends the payload to ~/btu-restore-<id> on target over ssh, and runs
 // apply.sh there with sudo, with in as its stdin. ssh uses the caller's own config and
 // agent. Everything is logged to out.
 func Run(ctx context.Context, repo restic.Repo, mirrorPath, snapshotID, target string, in *os.File, out io.Writer) (err error) {
@@ -427,7 +427,7 @@ func Run(ctx context.Context, repo restic.Repo, mirrorPath, snapshotID, target s
 		return errors.New("restore aborted: the answer was not yes")
 	}
 
-	dir := "bunhost-restore-" + id[:8]
+	dir := "btu-restore-" + id[:8]
 	fmt.Fprintf(out, "== sending the payload to %s:%s\n", target, dir)
 	// The payload holds secrets such as .env, so only the ssh user may read it.
 	if err := cmdrun.Run(ctx, out, "ssh", target, "umask 077 && mkdir -p "+dir); err != nil {

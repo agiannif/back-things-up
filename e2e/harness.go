@@ -1,8 +1,8 @@
 //go:build it
 
 // Package e2e holds the integration tests (ITs). They run the real scripts and binary
-// against containers that stand in for bunhost (Docker host) and bunpi (backup host).
-// Everything the harness creates is named with a bhb- prefix so `make it-clean` can find it.
+// against containers that stand in for the server (Docker host) and the Pi (backup host).
+// Everything the harness creates is named with a btu- prefix so `make it-clean` can find it.
 package e2e
 
 import (
@@ -52,14 +52,14 @@ func mustCLI(t *testing.T, args ...string) string {
 	return stdout
 }
 
-// uniqueName returns a bhb- prefixed name that won't collide with parallel tests.
+// uniqueName returns a btu- prefixed name that won't collide with parallel tests.
 func uniqueName(t *testing.T, base string) string {
 	t.Helper()
 	b := make([]byte, 4)
 	if _, err := rand.Read(b); err != nil {
 		t.Fatal(err)
 	}
-	return "bhb-" + base + "-" + hex.EncodeToString(b)
+	return "btu-" + base + "-" + hex.EncodeToString(b)
 }
 
 // Container is a running container; Name is its runtime name.
@@ -104,7 +104,7 @@ func generateKey(t *testing.T, c Container, path, comment string) string {
 // RequireImages fails the test if the IT images haven't been built.
 func RequireImages(t *testing.T) {
 	t.Helper()
-	for _, image := range []string{"bhb-bunhost", "bhb-bunpi"} {
+	for _, image := range []string{"btu-server", "btu-pi"} {
 		if _, _, code := cli(t, "image", "exists", image); code != 0 {
 			t.Fatalf("image %s not found: run make it-images", image)
 		}
@@ -149,22 +149,22 @@ func waitReady(t *testing.T, c Container, timeout time.Duration, check ...string
 	}
 }
 
-// StartBunhost starts a fake bunhost: Docker CE running inside, sshd listening on 22.
+// StartServer starts a fake server: Docker CE running inside, sshd listening on 22.
 // It needs --privileged for the inner dockerd.
-func StartBunhost(t *testing.T, net, name string) Container {
+func StartServer(t *testing.T, net, name string) Container {
 	t.Helper()
-	c := start(t, net, name, "bhb-bunhost", "--privileged")
+	c := start(t, net, name, "btu-server", "--privileged")
 	// The entrypoint execs sshd only after dockerd answers, so a running sshd means both are up.
 	waitReady(t, c, 90*time.Second, "sh", "-c", "docker info >/dev/null 2>&1 && pgrep -x sshd >/dev/null")
 	return c
 }
 
-// StartBunpi starts a fake bunpi with systemd as PID 1 and waits for it to finish booting.
+// StartPi starts a fake Pi with systemd as PID 1 and waits for it to finish booting.
 // It needs CAP_SYS_ADMIN so systemd can set up mount namespaces for sandboxing; without it
 // systemd silently ignores settings like ProtectSystem.
-func StartBunpi(t *testing.T, net, name string) Container {
+func StartPi(t *testing.T, net, name string) Container {
 	t.Helper()
-	c := start(t, net, name, "bhb-bunpi", "--systemd=always", "--cap-add", "SYS_ADMIN")
+	c := start(t, net, name, "btu-pi", "--systemd=always", "--cap-add", "SYS_ADMIN")
 	// is-system-running exits non-zero for "degraded", so check its output instead.
 	waitReady(t, c, 90*time.Second, "sh", "-c",
 		`state=$(systemctl is-system-running --wait); [ "$state" = running ] || [ "$state" = degraded ]`)

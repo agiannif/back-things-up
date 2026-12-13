@@ -2,9 +2,9 @@
 :toc: left
 :icons: font
 
-= bunhost-backup
+= back-things-up
 
-Backs up a Docker Compose host with https://restic.net/[restic]. It runs as a small Go CLI on a Raspberry Pi.
+Backs up a Docker Compose host with https://restic.net/[restic]. It runs as a small Go CLI, `btu`, on a Raspberry Pi.
 
 == What it does
 
@@ -13,7 +13,7 @@ Every night around 04:00 the Pi pulls a backup from the server running Docker Co
 . Over ssh it asks the server to `prepare`. A root script on the server finds the one running compose project, stages its whole working directory (git checkout, `.env`, uncommitted files), every bind mount, and every named volume, and takes consistent copies of any SQLite databases with `sqlite3 .backup`. It also records `docker inspect` output, image digests, and the git commit and remote.
 . The Pi rsyncs the staged tree into a mirror. Only changes cross the wire.
 . restic backs up the mirror, then `forget --prune` applies the retention policy: 7 daily, 4 weekly, 12 monthly, 5 yearly.
-. The result goes to `/var/lib/bunhost-backup/status.json`.
+. The result goes to `/var/lib/back-things-up/status.json`.
 
 Once a week (Sunday 05:00) `restic check` reads back 10% of the data.
 
@@ -23,7 +23,7 @@ Security model:
 
 * The Pi pulls. The server holds no credential that reaches the Pi or the backups, so a compromised server cannot read, change, or delete them.
 * The Pi's key on the server can only run `prepare` and a read-only rsync of the staging dir (a forced command plus `rrsync -ro`). It gets no shell, no docker access, and no write access.
-* On the Pi the rsync runs in its own sandboxed systemd unit (`bunhost-backup-pull.service`) that cannot see the restic repository or password. It checks that the sandbox is enforced before it talks to the server and refuses to run otherwise.
+* On the Pi the rsync runs in its own sandboxed systemd unit (`back-things-up-pull.service`) that cannot see the restic repository or password. It checks that the sandbox is enforced before it talks to the server and refuses to run otherwise.
 
 `restore` puts a snapshot back on the server or a fresh host: the checkout, `.env`, bind-mount data, and volumes at their recorded paths, plus a `compose.override.yml` pinning every image to the digest that ran with that data.
 
@@ -52,16 +52,16 @@ With the release tag you want (here `v1.0.0`) in both places, so the script and 
 
 [source,shell]
 ----
-curl -fsSL https://raw.githubusercontent.com/agiannif/bunhost-backup/v1.0.0/deployments/native/install.sh | sudo VERSION=v1.0.0 bash
+curl -fsSL https://raw.githubusercontent.com/agiannif/back-things-up/v1.0.0/deployments/native/install.sh | sudo VERSION=v1.0.0 bash
 ----
 
 The installer supports `amd64` and `arm64`. It installs:
 
-* `/usr/local/bin/bunhost-backup`
-* restic 0.20.0 at `/usr/local/lib/bunhost-backup/restic` (official release, checked against its `SHA256SUMS`; not on `PATH`)
-* `/etc/bunhost-backup/config.toml`, from the example
-* `/etc/bunhost-backup/id_ed25519`, the key the Pi uses to reach the server
-* `/etc/bunhost-backup/restic-password`, a random repository password
+* `/usr/local/bin/btu`
+* restic 0.20.0 at `/usr/local/lib/back-things-up/restic` (official release, checked against its `SHA256SUMS`; not on `PATH`)
+* `/etc/back-things-up/config.toml`, from the example
+* `/etc/back-things-up/id_ed25519`, the key the Pi uses to reach the server
+* `/etc/back-things-up/restic-password`, a random repository password
 * the systemd units and timers
 
 Re-running it upgrades the binary, restic, and units. It never overwrites the config, key, or password. On the first run it prints the Pi's public key and the next steps, and leaves the timers off.
@@ -72,17 +72,17 @@ On the server, with the public key the Pi printed and the release tag:
 
 [source,shell]
 ----
-curl -fsSL https://raw.githubusercontent.com/agiannif/bunhost-backup/v1.0.0/deployments/bunhost/setup.sh \
+curl -fsSL https://raw.githubusercontent.com/agiannif/back-things-up/v1.0.0/deployments/server/setup.sh \
     | sudo VERSION=v1.0.0 bash -s -- "ssh-ed25519 AAAA..."
 ----
 
-It creates the `bunhost-backup` system user, installs the gate and prepare scripts in `/usr/local/sbin`, writes the sudoers rule, and authorizes the key with a forced command. Re-running it updates the scripts and replaces the key.
+It creates the `back-things-up` system user, installs the gate and prepare scripts in `/usr/local/sbin`, writes the sudoers rule, and authorizes the key with a forced command. Re-running it updates the scripts and replaces the key.
 
 To remove it:
 
 [source,shell]
 ----
-curl -fsSL https://raw.githubusercontent.com/agiannif/bunhost-backup/v1.0.0/deployments/bunhost/uninstall.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/agiannif/back-things-up/v1.0.0/deployments/server/uninstall.sh | sudo bash
 ----
 
 === 3. Pin the server's host key on the Pi
@@ -91,8 +91,8 @@ The Pi connects with `StrictHostKeyChecking=yes`, so the server's key must be pi
 
 [source,shell]
 ----
-sudo sh -c 'ssh-keyscan -t ed25519 server.example.com > /etc/bunhost-backup/known_hosts'
-sudo ssh-keygen -lf /etc/bunhost-backup/known_hosts
+sudo sh -c 'ssh-keyscan -t ed25519 server.example.com > /etc/back-things-up/known_hosts'
+sudo ssh-keygen -lf /etc/back-things-up/known_hosts
 ----
 
 Compare the fingerprint with the one `setup.sh` printed, or with this on the server:
@@ -106,14 +106,14 @@ Don't skip the comparison: `ssh-keyscan` trusts whatever answers.
 
 === 4. Configure and enable
 
-Set `host` in `/etc/bunhost-backup/config.toml`, then re-run the installer with the same tag you gave `setup.sh`. It enables the timers once `host` is set and `known_hosts` is non-empty.
+Set `host` in `/etc/back-things-up/config.toml`, then re-run the installer with the same tag you gave `setup.sh`. It enables the timers once `host` is set and `known_hosts` is non-empty.
 
 [source,shell]
 ----
-sudo nano /etc/bunhost-backup/config.toml
-curl -fsSL https://raw.githubusercontent.com/agiannif/bunhost-backup/v1.0.0/deployments/native/install.sh | sudo VERSION=v1.0.0 bash
-sudo systemctl start bunhost-backup.service     # first backup now
-sudo bunhost-backup status
+sudo nano /etc/back-things-up/config.toml
+curl -fsSL https://raw.githubusercontent.com/agiannif/back-things-up/v1.0.0/deployments/native/install.sh | sudo VERSION=v1.0.0 bash
+sudo systemctl start back-things-up.service     # first backup now
+sudo btu status
 ----
 
 === 5. Save the restic password
@@ -122,7 +122,7 @@ WARNING: The restic password is the only way to read the backups. If the Pi's SD
 
 [source,shell]
 ----
-sudo cat /etc/bunhost-backup/restic-password
+sudo cat /etc/back-things-up/restic-password
 ----
 
 === From a development machine
@@ -134,33 +134,38 @@ Builds for arm64 and installs over ssh (the Pi needs passwordless `sudo`):
 make deploy HOST=raspberrypi.local
 ----
 
+To keep your own settings out of git, put them in two gitignored files at the repo root:
+
+* `local.mk`, with a line like `HOST = mypi`, so a plain `make deploy` reaches your Pi.
+* `config.local.toml`, a copy of `deployments/native/config.example.toml` with your `host` and `excludes`. `make deploy` installs it instead of the example. Like the example, it only takes effect on the first install; later deploys never touch an existing config.
+
 === Uninstalling from the Pi
 
 [source,shell]
 ----
-curl -fsSL https://raw.githubusercontent.com/agiannif/bunhost-backup/v1.0.0/deployments/native/uninstall.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/agiannif/back-things-up/v1.0.0/deployments/native/uninstall.sh | sudo bash
 ----
 
 That keeps the config, key, password, and repository. To delete them too, and with them the backups, pass `--purge`:
 
 [source,shell]
 ----
-curl -fsSL https://raw.githubusercontent.com/agiannif/bunhost-backup/v1.0.0/deployments/native/uninstall.sh | sudo bash -s -- --purge
+curl -fsSL https://raw.githubusercontent.com/agiannif/back-things-up/v1.0.0/deployments/native/uninstall.sh | sudo bash -s -- --purge
 ----
 
 == Configuration
 
-`/etc/bunhost-backup/config.toml` (override the path with `BUNHOST_BACKUP_CONFIG`):
+`/etc/back-things-up/config.toml` (override the path with `BACK_THINGS_UP_CONFIG`):
 
 [source,toml]
 ----
 [source]
-host = "server.example.com"     # ssh target, user is "bunhost-backup"
+host = "server.example.com"     # ssh target, user is "back-things-up"
 excludes = ["binds/**/logs/"]
 
 [repository]
-location = "/var/lib/bunhost-backup/repo"   # phase 2: point at the off-site copy
-password_file = "/etc/bunhost-backup/restic-password"
+location = "/var/lib/back-things-up/repo"   # phase 2: point at the off-site copy
+password_file = "/etc/back-things-up/restic-password"
 
 [retention]
 daily = 7
@@ -171,17 +176,17 @@ yearly = 5
 
 `excludes` are rsync patterns, relative to the staging dir (`binds/<absolute path>`, `volumes/<name>`). Unknown keys are rejected, so typos don't go unnoticed.
 
-Keep the state dir (`/var/lib/bunhost-backup`) and `repository.location` at their defaults. The systemd units name `/var/lib/bunhost-backup/{mirror,pull,repo,restore}` directly, so only the defaults are supported for now. A local repository elsewhere would need a drop-in that adds it to the pull unit's `InaccessiblePaths`, or the sandboxed rsync could reach it.
+Keep the state dir (`/var/lib/back-things-up`) and `repository.location` at their defaults. The systemd units name `/var/lib/back-things-up/{mirror,pull,repo,restore}` directly, so only the defaults are supported for now. A local repository elsewhere would need a drop-in that adds it to the pull unit's `InaccessiblePaths`, or the sandboxed rsync could reach it.
 
 == Daily operation
 
 [source,shell]
 ----
-sudo bunhost-backup status          # last run and check
-sudo bunhost-backup snapshots       # list snapshots
-systemctl list-timers 'bunhost-backup*'
-sudo systemctl start bunhost-backup.service          # back up now
-sudo systemctl start bunhost-backup-check.service    # check now
+sudo btu status          # last run and check
+sudo btu snapshots       # list snapshots
+systemctl list-timers 'back-things-up*'
+sudo systemctl start back-things-up.service          # back up now
+sudo systemctl start back-things-up-check.service    # check now
 ----
 
 `status` looks like:
@@ -196,7 +201,7 @@ last check: ok 2026-12-13T05:02:10Z
 
 A run that was killed (power loss, timeout, out of memory) shows `FAILED` with `error: run did not finish`.
 
-Logs are in `/var/lib/bunhost-backup/logs/`: `run-<timestamp>.log` and `check-<timestamp>.log`, the last 30 of each. The journal gets the same output, but if the Pi keeps `/var/log` on tmpfs to spare its SD card, the journal is lost on reboot.
+Logs are in `/var/lib/back-things-up/logs/`: `run-<timestamp>.log` and `check-<timestamp>.log`, the last 30 of each. The journal gets the same output, but if the Pi keeps `/var/log` on tmpfs to spare its SD card, the journal is lost on reboot.
 
 A failed night never prunes anything. Prepare hardlinks (`cp -al`) the live tree on the server, so a file that disappears mid-copy can occasionally fail a night's prepare; the next night tries again. Look at `status` if it fails twice in a row.
 
@@ -216,8 +221,8 @@ Then from your machine:
 [source,shell]
 ----
 ssh -A raspberrypi.local
-sudo bunhost-backup snapshots
-sudo --preserve-env=SSH_AUTH_SOCK bunhost-backup restore 1a2b3c4d me@newhost
+sudo btu snapshots
+sudo --preserve-env=SSH_AUTH_SOCK btu restore 1a2b3c4d me@newhost
 ----
 
 The ssh to the target runs as root, so it uses root's `known_hosts` on the Pi. The first time you restore to a host, ssh asks you to accept its host key: compare the fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the target. To get that out of the way before the restore:
@@ -227,7 +232,7 @@ The ssh to the target runs as root, so it uses root's `known_hosts` on the Pi. T
 sudo --preserve-env=SSH_AUTH_SOCK ssh me@newhost true
 ----
 
-`restore` refuses a snapshot with bind paths under system directories (`/etc`, `/usr`, `/root`, `/var/lib/docker`, and similar), or at or above `/var/lib` or `/home`. It prints the plan (working dir, bind mounts, volumes, image pins) and asks you to type `yes`. Then it sends a payload to `~/bunhost-restore-<snapshot>/` on the target and runs it with `sudo`, which may ask for your password. On the target it:
+`restore` refuses a snapshot with bind paths under system directories (`/etc`, `/usr`, `/root`, `/var/lib/docker`, and similar), or at or above `/var/lib` or `/home`. It prints the plan (working dir, bind mounts, volumes, image pins) and asks you to type `yes`. Then it sends a payload to `~/btu-restore-<snapshot>/` on the target and runs it with `sudo`, which may ask for your password. On the target it:
 
 * stops if a dependency is missing or any container of the project is running (`docker compose down` first);
 * refuses a payload with a symlink on the way to any restored path;
@@ -247,7 +252,7 @@ Compose warns that each restored volume "already exists but was not created by D
 
 Once the restore is verified, clean up by hand:
 
-* `~/bunhost-restore-<snapshot>/`, the payload.
+* `~/btu-restore-<snapshot>/`, the payload.
 * The `*.pre-restore-*` paths it listed. For a volume, the old contents are in `/var/lib/docker/volumes/<name>/_data.pre-restore-<timestamp>`, inside the volume's own directory, so `docker volume rm` deletes them too. Copy them out first if you need them.
 * `compose.override.yml`, once you want upgrades again. Until then it holds every image at its backed-up version.
 
@@ -280,7 +285,7 @@ make require-it-tools  # check podman is installed (the integration-test targets
 make test              # lint (gofmt, vet, staticcheck, shellcheck), then unit tests; what CI runs
 make it-images         # build the integration-test images
 make test-it           # integration tests in containers (RUN=<regex> to filter)
-make it-clean          # remove leftover bhb-* containers, networks, and images
+make it-clean          # remove leftover btu-* containers, networks, and images
 make test-all          # all of the above
 make dist              # release binaries in dist/
 ----

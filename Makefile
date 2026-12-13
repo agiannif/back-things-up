@@ -3,8 +3,13 @@
 .PHONY: help build clean require-tools require-it-tools lint test-unit test it-images test-it it-clean test-all dist deploy
 
 DIST_DIR := dist
-HOST ?= bunpi
-DEPLOY_DIR := /tmp/bunhost-backup-deploy
+
+# Private, gitignored deploy settings: local.mk can set HOST, and config.local.toml,
+# if present, is installed as the Pi's first config instead of the example.
+-include local.mk
+HOST ?= raspberrypi.local
+DEPLOY_CONFIG := $(or $(wildcard config.local.toml),deployments/native/config.example.toml)
+DEPLOY_DIR := /tmp/back-things-up-deploy
 
 # Tools lint and the unit tests need.
 REQUIRED_TOOLS := go restic shellcheck sqlite3
@@ -31,13 +36,13 @@ check_tools = for tool in $(1); do \
 
 # $(call build_linux,<arch>) cross-compiles the release binary for linux/<arch> under
 # the asset name install.sh downloads.
-build_linux = GOOS=linux GOARCH=$(1) CGO_ENABLED=0 go build -ldflags="-s -w" -o $(DIST_DIR)/bunhost-backup_linux_$(1) ./cmd/bunhost-backup
+build_linux = GOOS=linux GOARCH=$(1) CGO_ENABLED=0 go build -ldflags="-s -w" -o $(DIST_DIR)/btu_linux_$(1) ./cmd/btu
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
 
 build: ## Build local binary
-	go build ./cmd/bunhost-backup
+	go build ./cmd/btu
 
 require-tools: ## Check that the tools for lint and unit tests are installed
 	@$(call check_tools,$(REQUIRED_TOOLS))
@@ -58,16 +63,16 @@ test-unit: ## Run Go unit tests
 test: lint test-unit ## Run lint then unit tests (what CI runs)
 
 it-images: require-it-tools ## Build the integration-test container images
-	$(CONTAINER_CLI) build -t bhb-bunhost e2e/images/bunhost
-	$(CONTAINER_CLI) build -t bhb-bunpi e2e/images/bunpi
+	$(CONTAINER_CLI) build -t btu-server e2e/images/server
+	$(CONTAINER_CLI) build -t btu-pi e2e/images/pi
 
 test-it: require-tools require-it-tools it-images ## Run integration tests in containers (RUN=<regex> to filter)
 	E2E_CONTAINER_CLI=$(CONTAINER_CLI) go test -tags it -timeout 30m $(if $(RUN),-run '$(RUN)') ./e2e/...
 
-it-clean: ## Remove bhb-* containers, networks and images
-	$(CONTAINER_CLI) ps -aq --filter name=^bhb- | xargs -r $(CONTAINER_CLI) rm -f -t 0
-	$(CONTAINER_CLI) network ls -q --filter name=^bhb- | xargs -r $(CONTAINER_CLI) network rm -f
-	$(CONTAINER_CLI) images -q --filter reference='bhb-*' | sort -u | xargs -r $(CONTAINER_CLI) rmi -f
+it-clean: ## Remove btu-* containers, networks and images
+	$(CONTAINER_CLI) ps -aq --filter name=^btu- | xargs -r $(CONTAINER_CLI) rm -f -t 0
+	$(CONTAINER_CLI) network ls -q --filter name=^btu- | xargs -r $(CONTAINER_CLI) network rm -f
+	$(CONTAINER_CLI) images -q --filter reference='btu-*' | sort -u | xargs -r $(CONTAINER_CLI) rmi -f
 
 test-all: test test-it ## Run lint, unit and integration tests
 
@@ -78,14 +83,15 @@ dist: ## Cross-compile release binaries for linux amd64 and arm64 (output: dist/
 	$(call build_linux,arm64)
 
 # The Pi has no scp, so files are streamed over ssh.
-deploy: ## Build for arm64 and install on the Pi over ssh (HOST=bunpi)
+deploy: ## Build for arm64 and install on the Pi over ssh (HOST=raspberrypi.local)
 	@mkdir -p $(DIST_DIR)
 	$(call build_linux,arm64)
 	ssh $(HOST) 'rm -rf $(DEPLOY_DIR) && mkdir -p $(DEPLOY_DIR)'
-	ssh $(HOST) 'cat > $(DEPLOY_DIR)/bunhost-backup' < $(DIST_DIR)/bunhost-backup_linux_arm64
+	ssh $(HOST) 'cat > $(DEPLOY_DIR)/btu' < $(DIST_DIR)/btu_linux_arm64
 	for f in deployments/native/*; do ssh $(HOST) "cat > $(DEPLOY_DIR)/$${f##*/}" < "$$f" || exit 1; done
-	ssh $(HOST) 'sudo BINARY=$(DEPLOY_DIR)/bunhost-backup CONFIG_EXAMPLE=$(DEPLOY_DIR)/config.example.toml UNIT_DIR=$(DEPLOY_DIR) bash $(DEPLOY_DIR)/install.sh; status=$$?; rm -rf $(DEPLOY_DIR); exit $$status'
+	ssh $(HOST) 'cat > $(DEPLOY_DIR)/deploy-config.toml' < $(DEPLOY_CONFIG)
+	ssh $(HOST) 'sudo BINARY=$(DEPLOY_DIR)/btu CONFIG_EXAMPLE=$(DEPLOY_DIR)/deploy-config.toml UNIT_DIR=$(DEPLOY_DIR) bash $(DEPLOY_DIR)/install.sh; status=$$?; rm -rf $(DEPLOY_DIR); exit $$status'
 
 clean: ## Remove build output
-	rm -f bunhost-backup
+	rm -f btu
 	rm -rf dist

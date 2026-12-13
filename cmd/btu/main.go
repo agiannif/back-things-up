@@ -1,4 +1,4 @@
-// Command bunhost-backup backs up a Docker Compose host with restic.
+// Command btu backs up a Docker Compose host with restic.
 package main
 
 import (
@@ -12,18 +12,18 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/agiannif/bunhost-backup/internal/backup"
-	"github.com/agiannif/bunhost-backup/internal/config"
-	"github.com/agiannif/bunhost-backup/internal/pull"
-	"github.com/agiannif/bunhost-backup/internal/restore"
-	"github.com/agiannif/bunhost-backup/internal/runlog"
-	"github.com/agiannif/bunhost-backup/internal/status"
+	"github.com/agiannif/back-things-up/internal/backup"
+	"github.com/agiannif/back-things-up/internal/config"
+	"github.com/agiannif/back-things-up/internal/pull"
+	"github.com/agiannif/back-things-up/internal/restore"
+	"github.com/agiannif/back-things-up/internal/runlog"
+	"github.com/agiannif/back-things-up/internal/status"
 )
 
 // keptRunLogs is how many run logs stay in <state>/logs.
 const keptRunLogs = 30
 
-const usage = `usage: bunhost-backup <command>
+const usage = `usage: btu <command>
 
 commands:
   run         run a backup
@@ -31,7 +31,7 @@ commands:
   status      show the last backup result
   snapshots   list snapshots
   restore     restore a snapshot to a host: restore <snapshot> <ssh-target>
-  pull        mirror bunhost's staging dir (used by bunhost-backup-pull.service)
+  pull        mirror the server's staging dir (used by back-things-up-pull.service)
 `
 
 func main() {
@@ -65,12 +65,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-const restoreUsage = `usage: bunhost-backup restore <snapshot> <ssh-target>
+const restoreUsage = `usage: btu restore <snapshot> <ssh-target>
 
 Restores the snapshot (full or short ID) to the compose project's recorded paths on
 <ssh-target>, moving anything already there aside. It shows the plan and asks for yes
-before sending anything. Run as root on bunpi with your own ssh agent, e.g.
-sudo --preserve-env=SSH_AUTH_SOCK bunhost-backup restore 1a2b3c4d xa@host
+before sending anything. Run as root on the Pi with your own ssh agent, e.g.
+sudo --preserve-env=SSH_AUTH_SOCK btu restore 1a2b3c4d deploy@host
 `
 
 func runRestore(args []string, stdout, stderr io.Writer) int {

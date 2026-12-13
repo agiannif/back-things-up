@@ -1,0 +1,17 @@
+# Backs up bunhost; started by bunhost-backup.timer. The rsync pull itself runs in the
+# tighter bunhost-backup-pull.service, which run starts with systemctl start.
+[Unit]
+Description=bunhost-backup backup of bunhost
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bunhost-backup run
+TimeoutStartSec=4h
+Environment=BUNHOST_BACKUP_CONFIG=/etc/bunhost-backup/config.toml
+ProtectSystem=strict
+ReadWritePaths=/var/lib/bunhost-backup
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

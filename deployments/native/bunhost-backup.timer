@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily bunhost-backup backup of bunhost
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target

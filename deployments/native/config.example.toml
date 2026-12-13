@@ -1,0 +1,13 @@
+[source]
+host = "bunhost.example"        # ssh target, user is "bunhost-backup"
+excludes = ["binds/**/data/asoftfacade/ghost/logs/"]
+
+[repository]
+location = "/var/lib/bunhost-backup/repo"   # phase 2: change to the NAS
+password_file = "/etc/bunhost-backup/restic-password"
+
+[retention]
+daily = 7
+weekly = 4
+monthly = 12
+yearly = 5

@@ -1,0 +1,28 @@
+# Fake bunhost: Ubuntu 24.04 with Docker CE from Docker's apt repo, like the real droplet.
+# Run with --privileged; dockerd uses the vfs storage driver because overlay2 cannot
+# stack on the container's own overlay filesystem under rootless podman.
+FROM ubuntu:24.04
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl \
+ && install -m 0755 -d /etc/apt/keyrings \
+ && curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc \
+ && . /etc/os-release \
+ && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" \
+      > /etc/apt/sources.list.d/docker.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      docker-ce docker-ce-cli containerd.io docker-compose-plugin \
+      openssh-server sqlite3 rsync python3 git sudo \
+ && rm -rf /var/lib/apt/lists/* \
+ && test -x /usr/bin/rrsync
+
+# ubuntu:24.04 ships an "ubuntu" user at uid 1000; bunhost's fixture owner is xa (uid 1000).
+# The '*' password keeps the account unlocked for key-only ssh login.
+RUN userdel -r ubuntu \
+ && useradd -m -u 1000 -G docker -s /bin/bash xa \
+ && usermod -p '*' xa \
+ && mkdir -p /run/sshd
+
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

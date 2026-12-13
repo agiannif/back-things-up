@@ -1,0 +1,25 @@
+# Fake bunpi: Debian 13 with systemd as PID 1, like the real Pi (DietPi on Debian 13).
+# Run with --systemd=always. No dbus, like the real Pi: as root, systemctl reaches systemd
+# over /run/systemd/private.
+
+# Official restic release, checked against the published SHA256SUMS.
+FROM debian:trixie AS restic
+ARG RESTIC_VERSION=0.20.0
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl bzip2 \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /dl
+RUN base="https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}" \
+ && file="restic_${RESTIC_VERSION}_linux_amd64.bz2" \
+ && curl -fsSLO "${base}/${file}" \
+ && curl -fsSLO "${base}/SHA256SUMS" \
+ && grep " ${file}\$" SHA256SUMS | sha256sum -c - \
+ && bunzip2 "${file}" \
+ && install -m 0755 "restic_${RESTIC_VERSION}_linux_amd64" restic
+
+FROM debian:trixie
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends systemd systemd-sysv rsync openssh-client \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=restic --chmod=0755 /dl/restic /opt/restic-release/restic
+CMD ["/lib/systemd/systemd"]

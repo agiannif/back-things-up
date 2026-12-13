@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # make test checks for the Makefile's REQUIRED_TOOLS (podman is only for the ITs,
+      # which CI doesn't run). Ubuntu's apt restic is too old (exit code 10 needs >= 0.17), so restic comes from
+      # its release, pinned and checked like install.sh does on bunpi.
+      - name: Install test tools
+        env:
+          RESTIC_VERSION: 0.20.0
+          RESTIC_SHA256: 0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck sqlite3
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          cd "$RUNNER_TEMP"
+          restic_file="restic_${RESTIC_VERSION}_linux_amd64.bz2"
+          curl -fsSL "https://github.com/restic/restic/releases/download/v$RESTIC_VERSION/$restic_file" -o "$restic_file"
+          echo "$RESTIC_SHA256  $restic_file" | sha256sum -c -
+          bunzip2 -c "$restic_file" > restic
+          sudo install -m 0755 restic /usr/local/bin/restic
+          restic version
+
+      - name: Test
+        run: make test
+
+      - name: Build release binaries
+        run: make dist
+
+      # install.sh downloads the binary, config example and units from the release.
+      # setup.sh fetches the bunhost scripts by tag from the repo, so they are not attached
+      # (both deployment dirs also have an uninstall.sh, which would collide here).
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*
+            deployments/native/*
+          generate_release_notes: true

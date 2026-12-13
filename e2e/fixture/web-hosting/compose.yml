@@ -1,0 +1,16 @@
+# Stand-in for the web-hosting compose project, used by the bunhost-backup ITs.
+# writer keeps a SQLite database busy; stateless has no state at all.
+services:
+  writer:
+    image: python:3-alpine
+    user: "1000:1000"
+    command: ["python", "/app/writer.py"]
+    volumes:
+      - ./writer.py:/app/writer.py:ro
+      - ./data/writer:/data
+      - certs:/certs
+  stateless:
+    build: ./stateless
+
+volumes:
+  certs:
